@@ -57,6 +57,7 @@ export const MODULE_LINKS = [
     label: "Cấu hình AI",
     permission: "ai_settings.read",
   },
+  { href: "/teacher/overview", label: "Tổng quan", permission: "teaching.read" },
   {
     href: "/teacher/courses",
     label: "Môn học được phân công",

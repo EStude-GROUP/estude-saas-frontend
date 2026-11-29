@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { studyCoachService } from "@/lib/study-coach-api";
 import { formatFileSize, materialError, materialLifecycleLabels, materialLifecycleTones, publicFailureMessage } from "@/lib/study-coach-view";
 import type { StudyCoachCapabilities, StudyCoachMaterial } from "@/types/study-coach";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 
 
 export function StudyCoachMaterialDetailPage() {
+  const { confirm, confirmDialog } = useConfirmation();
   const { materialId } = useParams<{ materialId: string }>();
   const router = useRouter();
   const capabilitiesRef = useRef<StudyCoachCapabilities | null>(null);
@@ -73,7 +75,8 @@ export function StudyCoachMaterialDetailPage() {
   }
 
   async function cancelProcessing() {
-    if (!material || cancelling || !window.confirm("Hủy xử lý tài liệu này? Bạn có thể bắt đầu xử lý lại sau.")) return;
+    if (!material || cancelling) return;
+    if (!(await confirm({ title: "Hủy xử lý tài liệu", message: "Hủy xử lý tài liệu này? Bạn có thể bắt đầu xử lý lại sau.", confirmLabel: "Hủy xử lý", cancelLabel: "Giữ lại" }))) return;
     setCancelling(true);
     setError("");
     try {
@@ -89,11 +92,8 @@ export function StudyCoachMaterialDetailPage() {
   }
 
   async function deleteMaterial() {
-    if (
-      !material ||
-      deleting ||
-      !window.confirm("Xóa tài liệu này? Tệp đã tải lên và dữ liệu xử lý liên quan sẽ bị xóa vĩnh viễn.")
-    ) return;
+    if (!material || deleting) return;
+    if (!(await confirm({ title: "Xóa tài liệu", message: "Xóa tài liệu này? Tệp đã tải lên và dữ liệu xử lý liên quan sẽ bị xóa vĩnh viễn.", confirmLabel: "Xóa", tone: "danger" }))) return;
     setDeleting(true);
     setError("");
     try {
@@ -132,6 +132,7 @@ export function StudyCoachMaterialDetailPage() {
         </section>
       </>}
     </div> : null}
+    {confirmDialog}
   </StudentShell>;
 }
 

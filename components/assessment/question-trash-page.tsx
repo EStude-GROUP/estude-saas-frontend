@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "@/components/ui/portal-link";
-import { ArrowLeft, Folder, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
+import { Folder, LoaderCircle, RotateCcw, Trash2 } from "lucide-react";
 import { AssessmentShell, ErrorPanel, LoadingPanel, PageHeading } from "@/components/assessment/assessment-shell";
 import { Button } from "@/components/ui/button";
 import { questionBankService } from "@/lib/assessment-api";
@@ -61,14 +60,9 @@ export function QuestionTrashPage() {
   return (
     <AssessmentShell>
       <PageHeading title="Thùng rác ngân hàng câu hỏi" description="Câu hỏi và thư mục đã xóa được giữ lại để khôi phục, sau đó bị xóa vĩnh viễn." />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/teacher/question-bank" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline">
-          <ArrowLeft className="size-4" /> Về ngân hàng câu hỏi
-        </Link>
-        <p className="text-sm text-slate-500">
-          Mục trong thùng rác được giữ {trash?.retentionDays ?? 15} ngày; hệ thống tự xóa vĩnh viễn mỗi ngày những mục quá hạn.
-        </p>
-      </div>
+      <p className="mb-4 text-sm text-slate-500">
+        Mục trong thùng rác được giữ {trash?.retentionDays ?? 15} ngày; hệ thống tự xóa vĩnh viễn mỗi ngày những mục quá hạn.
+      </p>
       {error ? <div className="mb-3"><ErrorPanel message={error} /></div> : null}
       {notice ? <p role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{notice}</p> : null}
       {!trash && !error ? <LoadingPanel /> : null}

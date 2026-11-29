@@ -7,6 +7,7 @@ import {
   Bell,
   BellRing,
   BookOpenCheck,
+  CalendarDays,
   ChartNoAxesCombined,
   CheckCircle2,
   ChevronDown,
@@ -62,6 +63,8 @@ import { Button } from "@/components/ui/button";
 
 
 const staffNavItems = [
+  { icon: LayoutDashboard, label: "Tổng quan", href: "/teacher/overview" },
+  { icon: CalendarDays, label: "Lịch học", href: "/teacher/dashboard" },
   {
     icon: BookOpenCheck,
     label: "Môn học được phân công",
@@ -219,7 +222,7 @@ export function StaffDashboardView() {
     .join("")
     .toUpperCase();
   const dashboardPath =
-    user.role === "ADMIN" ? "/admin/dashboard" : "/teacher/dashboard";
+    user.role === "ADMIN" ? "/admin/dashboard" : "/teacher/overview";
   const navItems = [
     ...(user.role === "ADMIN"
       ? [{ icon: LayoutDashboard, label: "Tổng quan", href: dashboardPath }]

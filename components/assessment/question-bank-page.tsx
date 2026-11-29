@@ -55,6 +55,7 @@ import {
   type Topic,
 } from "@/types/assessment";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 const difficultyTone: Record<Difficulty, string> = {
   EASY: "bg-emerald-50 text-emerald-700",
@@ -71,6 +72,7 @@ function formatCreatedAt(value: string): string {
 }
 
 export function QuestionBankPage() {
+  const { confirm, confirmDialog } = useConfirmation();
   const { can } = usePermissions();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [folders, setFolders] = useState<QuestionFolder[]>([]);
@@ -179,9 +181,11 @@ export function QuestionBankPage() {
 
   async function remove(question: Question) {
     if (
-      !window.confirm(
-        `Chuyển câu hỏi “${question.content.slice(0, 45)}...” vào thùng rác?\n\nBạn có thể khôi phục trong 15 ngày, sau đó câu hỏi bị xóa vĩnh viễn.`,
-      )
+      !(await confirm({
+        title: "Xóa câu hỏi",
+        message: `Câu hỏi “${question.content.slice(0, 45)}...” sẽ vào thùng rác. Bạn có thể khôi phục trong 15 ngày.`,
+        confirmLabel: "Xóa",
+      }))
     )
       return;
     try {
@@ -251,9 +255,9 @@ export function QuestionBankPage() {
     const subfolderTotal = doomed.size - 1;
     const contents = [questionTotal ? `${questionTotal} câu hỏi` : "", subfolderTotal ? `${subfolderTotal} thư mục con` : ""].filter(Boolean).join(" và ");
     const warning = contents
-      ? `⚠ Thư mục “${folder.name}” đang chứa ${contents}.\nTất cả sẽ được chuyển vào thùng rác. Nếu không khôi phục trong 15 ngày, dữ liệu sẽ bị xóa vĩnh viễn.\n\nTiếp tục xóa?`
-      : `Chuyển thư mục trống “${folder.name}” vào thùng rác? Bạn có thể khôi phục trong 15 ngày.`;
-    if (!window.confirm(warning)) return;
+      ? `Thư mục “${folder.name}” có ${contents}. Tất cả sẽ vào thùng rác và khôi phục được trong 15 ngày.`
+      : `Thư mục “${folder.name}” sẽ vào thùng rác. Bạn có thể khôi phục trong 15 ngày.`;
+    if (!(await confirm({ title: "Xóa thư mục", message: warning, confirmLabel: "Xóa" }))) return;
     try {
       await questionBankService.deleteFolder(folder.id);
       setFolders((items) => items.filter((item) => !doomed.has(item.id)));
@@ -852,6 +856,7 @@ export function QuestionBankPage() {
           )}
         </div>
       </Modal>
+      {confirmDialog}
     </AssessmentShell>
   );
 }
