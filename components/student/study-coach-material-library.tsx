@@ -17,11 +17,13 @@ import {
 } from "@/lib/study-coach-view";
 import type { Subject } from "@/types/assessment";
 import type { StudyCoachCapabilities, StudyCoachMaterial, StudyCoachMaterialPage } from "@/types/study-coach";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 const PAGE_SIZE = 6;
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
 export function StudyCoachMaterialLibrary({ capabilities }: { capabilities: StudyCoachCapabilities }) {
+  const { confirm, confirmDialog } = useConfirmation();
   const processingEnabled = capabilities.processing.enabled;
   const router = useRouter();
   const { notify } = useActionNotification();
@@ -154,7 +156,8 @@ export function StudyCoachMaterialLibrary({ capabilities }: { capabilities: Stud
   }
 
   async function cancelMaterial(materialId: string) {
-    if (cancellingId || !window.confirm("Hủy xử lý tài liệu này? Bạn có thể bắt đầu xử lý lại sau.")) return;
+    if (cancellingId) return;
+    if (!(await confirm({ title: "Hủy xử lý tài liệu", message: "Hủy xử lý tài liệu này? Bạn có thể bắt đầu xử lý lại sau.", confirmLabel: "Hủy xử lý", cancelLabel: "Giữ lại" }))) return;
     setCancellingId(materialId);
     setError("");
     try {
@@ -172,10 +175,8 @@ export function StudyCoachMaterialLibrary({ capabilities }: { capabilities: Stud
   }
 
   async function deleteMaterial(materialId: string) {
-    if (
-      deletingId ||
-      !window.confirm("Xóa tài liệu này? Tệp đã tải lên và dữ liệu xử lý liên quan sẽ bị xóa vĩnh viễn.")
-    ) return;
+    if (deletingId) return;
+    if (!(await confirm({ title: "Xóa tài liệu", message: "Xóa tài liệu này? Tệp đã tải lên và dữ liệu xử lý liên quan sẽ bị xóa vĩnh viễn.", confirmLabel: "Xóa", tone: "danger" }))) return;
     setDeletingId(materialId);
     setError("");
     try {
@@ -231,6 +232,7 @@ export function StudyCoachMaterialLibrary({ capabilities }: { capabilities: Stud
       {!loading && !error && result?.items.length === 0 ? <div className="mt-5 rounded-2xl bg-slate-50 p-6 text-center"><FileText className="mx-auto size-8 text-slate-400" /><p className="mt-3 font-black text-slate-800">Bạn chưa có tài liệu học nào.</p><p className="mt-1 text-sm text-slate-500">Tải tài liệu đầu tiên để bắt đầu.</p></div> : null}
       {!loading && result?.items.length ? <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{result.items.map((material) => <MaterialCard key={material.id} material={material} capabilities={capabilities} processing={processingId === material.id} cancelling={cancellingId === material.id} deleting={deletingId === material.id} onOpen={() => router.push(`/student/study-coach/materials/${material.id}`)} onProcess={() => void processMaterial(material.id)} onCancel={() => void cancelMaterial(material.id)} onDelete={() => void deleteMaterial(material.id)} onFlashcards={() => router.push(`/student/study-coach/materials/${encodeURIComponent(material.id)}/flashcards`)} onMastery={() => router.push(`/student/study-coach/materials/${encodeURIComponent(material.id)}/mastery`)} />)}</div> : null}
       {!loading && !error && result && result.meta.totalPages > 1 ? <nav className="mt-5 flex items-center justify-between gap-3" aria-label="Phân trang tài liệu"><Button variant="outline" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Trang trước</Button><span className="text-sm font-bold text-slate-600">Trang {result.meta.page}/{result.meta.totalPages} · {result.meta.total} tài liệu</span><Button variant="outline" disabled={page >= result.meta.totalPages} onClick={() => setPage((value) => value + 1)}>Trang sau</Button></nav> : null}
+      {confirmDialog}
     </section>
   );
 }

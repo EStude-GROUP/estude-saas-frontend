@@ -96,6 +96,7 @@ import {
   type Topic,
 } from "@/types/assessment";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 const wizardSteps = [
   { label: "Thông tin", description: "Môn học và lớp", icon: BookOpen },
@@ -219,6 +220,7 @@ function formatClassLabel(
 }
 
 export function TeacherExamsPage() {
+  const { confirm, confirmDialog } = useConfirmation();
   const router = useRouter();
   const [exams, setExams] = useState<Exam[]>([]);
   const [assignedClasses, setAssignedClasses] = useState<TeacherAssignedClass[]>(
@@ -272,9 +274,11 @@ export function TeacherExamsPage() {
 
   async function publish(exam: Exam) {
     if (
-      !window.confirm(
-        `Công bố bài kiểm tra “${exam.title}”? Hệ thống sẽ tự động thông báo cho học sinh và phụ huynh của lớp.`,
-      )
+      !(await confirm({
+        title: "Công bố bài kiểm tra",
+        message: `Công bố bài kiểm tra “${exam.title}”? Hệ thống sẽ tự động thông báo cho học sinh và phụ huynh của lớp.`,
+        confirmLabel: "Công bố",
+      }))
     )
       return;
     setPublishingId(exam.id);
@@ -296,7 +300,7 @@ export function TeacherExamsPage() {
   }
 
   async function remove(exam: Exam) {
-    if (!window.confirm(`Xóa bài kiểm tra “${exam.title}”?`)) return;
+    if (!(await confirm({ title: "Xóa bài kiểm tra", message: `Xóa bài kiểm tra “${exam.title}”?`, confirmLabel: "Xóa", tone: "danger" }))) return;
     try {
       await examService.deleteExam(exam.id);
       setExams((items) => items.filter((item) => item.id !== exam.id));
@@ -308,7 +312,7 @@ export function TeacherExamsPage() {
   }
 
   async function archive(exam: Exam) {
-    if (!window.confirm(`Lưu trữ bài kiểm tra “${exam.title}”? Bài làm và điểm lịch sử sẽ được giữ lại.`)) return;
+    if (!(await confirm({ title: "Lưu trữ bài kiểm tra", message: `Lưu trữ bài kiểm tra “${exam.title}”? Bài làm và điểm lịch sử sẽ được giữ lại.`, confirmLabel: "Lưu trữ" }))) return;
     try {
       const updated = await examService.archiveExam(exam.id);
       setExams((items) => items.map((item) => item.id === exam.id ? updated : item));
@@ -612,6 +616,7 @@ export function TeacherExamsPage() {
         />
       </Modal>
       </div>
+      {confirmDialog}
     </AssessmentShell>
   );
 }

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   BellRing,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,6 +21,7 @@ import {
   LogOut,
   Menu,
   MessageCircleQuestion,
+  LayoutDashboard,
   School,
   Settings,
   UsersRound,
@@ -107,6 +109,8 @@ function AssessmentWorkspaceShell({ children }: { children: ReactNode }) {
   }, [user]);
 
   const links: WorkspaceLink[] = [
+    { href: "/teacher/overview", label: "Tổng quan", icon: LayoutDashboard },
+    { href: "/teacher/dashboard", label: "Lịch học", icon: CalendarDays },
     {
       href: "/teacher/classes",
       label: "Lớp học được phân công",
@@ -248,7 +252,7 @@ function AssessmentWorkspaceShell({ children }: { children: ReactNode }) {
               aria-haspopup="menu"
               aria-expanded={isAccountMenuOpen}
             >
-              <span className="relative grid size-10 overflow-hidden place-items-center rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
+              <span className="relative grid size-10 overflow-hidden place-items-center rounded-full bg-gradient-to-br from-indigo-600 to-cyan-500 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
                 {user?.avatarUrl ? (
                   <span
                     className="absolute inset-0 bg-cover bg-center"

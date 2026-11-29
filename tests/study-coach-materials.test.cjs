@@ -9,8 +9,15 @@ const ts = require("typescript");
 const React = require("react");
 const { create, act } = require("react-test-renderer");
 global.IS_REACT_ACT_ENVIRONMENT = true;
-global.window = { setInterval, clearInterval, confirm: () => true, location: { search: "" } };
-global.document = { visibilityState: "visible" };
+global.window = { setInterval, clearInterval, location: { search: "" } };
+// The test renderer has no DOM: render portals (the shared Modal) in place.
+require("react-dom").createPortal = (children) => children;
+/** The app's own confirmation dialog renders after the card buttons: its confirm button is the last match. */
+const confirmInDialog = (ui, label) => {
+  const matches = ui.renderer.root.findAllByType("button").filter((item) => childText(item.props.children).includes(label));
+  return matches[matches.length - 1];
+};
+global.document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, body: { style: {} } };
 
 const flush = async () => { await new Promise(setImmediate); await new Promise(setImmediate); };
 const childText = (value) => typeof value === "string" || typeof value === "number" ? String(value) : Array.isArray(value) ? value.map(childText).join("") : React.isValidElement(value) ? childText(value.props.children) : "";
@@ -74,6 +81,8 @@ test("material library cancels an active AI job and offers processing again", as
   const ui = await renderComponent(t, "components/student/study-coach-material-library.tsx", "StudyCoachMaterialLibrary", api, { props: { capabilities: capabilities() } });
 
   await act(async () => { ui.button("Hủy xử lý").props.onClick(); await flush(); });
+  assert.deepEqual(calls, [], "nothing is cancelled until the dialog is confirmed");
+  await act(async () => { confirmInDialog(ui, "Hủy xử lý").props.onClick(); await flush(); await flush(); });
 
   assert.deepEqual(calls, ["material-PROCESSING"]);
   assert.ok(ui.button("Xử lý"));
@@ -94,6 +103,8 @@ test("material library deletes a failed material but never offers delete for rea
 
   assert.equal(ui.renderer.root.findAllByType("button").filter((item) => childText(item.props.children).includes("Xóa")).length, 1);
   await act(async () => { ui.button("Xóa").props.onClick(); await flush(); });
+  assert.deepEqual(calls, [], "nothing is deleted until the dialog is confirmed");
+  await act(async () => { confirmInDialog(ui, "Xóa").props.onClick(); await flush(); await flush(); });
 
   assert.deepEqual(calls, ["material-FAILED"]);
   assert.doesNotMatch(ui.text(), /FAILED\.pdf/);

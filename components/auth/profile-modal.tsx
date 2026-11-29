@@ -18,6 +18,7 @@ import { Modal } from "@/components/ui/modal";
 import { useActionNotification } from "@/components/ui/action-notification";
 import { useAuth } from "@/context/auth-context";
 import { ApiError, authApi } from "@/lib/auth-api";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 const roleLabels = {
   ADMIN: "Quản trị viên",
@@ -27,6 +28,7 @@ const roleLabels = {
 } as const;
 
 export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { confirm, confirmDialog } = useConfirmation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user, updateUser } = useAuth();
   const { notify } = useActionNotification();
@@ -104,7 +106,8 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   }
 
   async function handleRemoveAvatar() {
-    if (!user?.avatarUrl || !window.confirm("Xóa ảnh đại diện hiện tại?")) return;
+    if (!user?.avatarUrl) return;
+    if (!(await confirm({ title: "Xóa ảnh đại diện", message: "Xóa ảnh đại diện hiện tại?", confirmLabel: "Xóa", tone: "danger" }))) return;
     setUpdatingAvatar(true);
     setError("");
     try {
@@ -119,6 +122,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   }
 
   return (
+    <>
     <Modal
       open={open}
       title="Hồ sơ cá nhân"
@@ -201,5 +205,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
         </form>
       </div>
     </Modal>
+    {confirmDialog}
+    </>
   );
 }

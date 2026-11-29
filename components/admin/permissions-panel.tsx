@@ -14,6 +14,7 @@ import { usePermissions } from "@/context/permissions-context";
 import { Button } from "@/components/ui/button";
 import { Input, Checkbox } from "@/components/ui/form-control";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
+import { useConfirmation } from "@/components/ui/use-confirmation";
 
 interface Group {
   id: string;
@@ -59,6 +60,7 @@ const emptyGroup = (): Group => ({
 });
 
 export function PermissionsPanel() {
+  const { confirm, confirmDialog } = useConfirmation();
   const { can, refresh } = usePermissions();
   const writable = can("authorization.manage");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -128,8 +130,16 @@ export function PermissionsPanel() {
     };
   }, [submittedSearch, snapshot?.revision, tab, writable]);
 
-  function choose(group: Group) {
-    if (dirty && !window.confirm("Bỏ các thay đổi chưa lưu của nhóm hiện tại?"))
+  async function choose(group: Group) {
+    if (
+      dirty &&
+      !(await confirm({
+        title: "Bỏ thay đổi chưa lưu",
+        message: "Bỏ các thay đổi chưa lưu của nhóm hiện tại?",
+        confirmLabel: "Bỏ thay đổi",
+        tone: "danger",
+      }))
+    )
       return;
     setDraft({ ...group, permissions: [...group.permissions] });
     setDirty(false);
@@ -217,8 +227,16 @@ export function PermissionsPanel() {
         <Button
           variant="outline"
           disabled={busy}
-          onClick={() => {
-            if (!dirty || window.confirm("Tải lại và bỏ thay đổi chưa lưu?"))
+          onClick={async () => {
+            if (
+              !dirty ||
+              (await confirm({
+                title: "Tải lại dữ liệu",
+                message: "Tải lại và bỏ thay đổi chưa lưu?",
+                confirmLabel: "Tải lại",
+                tone: "danger",
+              }))
+            )
               void load();
           }}
         >
@@ -383,8 +401,15 @@ export function PermissionsPanel() {
                   permission="authorization.manage"
                   variant="danger"
                   disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(`Xóa nhóm “${draft.name}”?`))
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        title: "Xóa nhóm quyền",
+                        message: `Xóa nhóm “${draft.name}”?`,
+                        confirmLabel: "Xóa",
+                        tone: "danger",
+                      })
+                    )
                       void mutate(
                         `/permissions/groups/${draft.id}`,
                         "DELETE",
@@ -590,6 +615,7 @@ export function PermissionsPanel() {
           ))}
         </div>
       )}
+      {confirmDialog}
     </section>
   );
 }

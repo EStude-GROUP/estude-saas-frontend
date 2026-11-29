@@ -5,7 +5,7 @@ export function getRoleHome(role: UserRole): string {
     case "ADMIN":
       return "/admin/dashboard";
     case "TEACHER":
-      return "/teacher/dashboard";
+      return "/teacher/overview";
     case "STUDENT":
       return "/student/dashboard";
     case "PARENT":
