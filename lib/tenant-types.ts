@@ -3,5 +3,5 @@ export type Tenant = {
   slug: string;
   name: string;
   portal: string;
-  branding: { logoUrl?: string; displayName: string; primaryColor: string; timezone: string };
+  branding: { logoUrl?: string; coverUrl?: string; displayName: string; primaryColor: string; timezone: string };
 };
