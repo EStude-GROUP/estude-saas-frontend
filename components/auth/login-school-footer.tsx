@@ -6,7 +6,7 @@ import { useTenant } from "@/context/tenant-context";
 
 const TICKER_PX_PER_SECOND = 70;
 
-// School contact line and a looping notice under the portal sign-in card.
+// School contact card (bottom-left) and a looping notice under the portal sign-in card.
 // Text comes from the platform console and is rendered as plain text.
 export function LoginSchoolFooter({ onCover }: { onCover: boolean }) {
   const tenant = useTenant();
@@ -30,38 +30,36 @@ export function LoginSchoolFooter({ onCover }: { onCover: boolean }) {
 
   if (!address && !phone && !notice) return null;
 
-  const muted = onCover ? "text-white/90" : "text-slate-600";
-
   return (
-    <footer
-      className={`w-full text-sm ${onCover ? "bg-slate-950/55 text-white backdrop-blur-sm" : "border-t border-slate-200 bg-slate-50"}`}
-    >
+    <footer className="w-full text-sm">
       {address || phone ? (
-        <div
-          className={`mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-1 px-4 py-3 text-center ${muted}`}
-        >
-          {address ? (
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <MapPin className="size-4 shrink-0" aria-hidden="true" />
-              <span className="sr-only">Địa chỉ: </span>
-              <span className="break-words">{address}</span>
-            </span>
-          ) : null}
-          {phone ? (
-            <a
-              href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
-              className="inline-flex items-center gap-1.5 font-semibold hover:underline"
-            >
-              <Phone className="size-4 shrink-0" aria-hidden="true" />
-              <span className="sr-only">Số điện thoại: </span>
-              {phone}
-            </a>
-          ) : null}
+        <div className="px-4 pb-4 sm:px-6">
+          <address
+            className={`inline-flex max-w-sm flex-col gap-1.5 rounded-xl px-4 py-3 not-italic shadow-lg ${onCover ? "bg-slate-950/60 text-white/90 shadow-slate-950/20 backdrop-blur-sm" : "border border-slate-200 bg-slate-50 text-slate-600 shadow-slate-900/[0.04]"}`}
+          >
+            {address ? (
+              <span className="flex min-w-0 items-start gap-2">
+                <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="sr-only">Địa chỉ: </span>
+                <span className="break-words">{address}</span>
+              </span>
+            ) : null}
+            {phone ? (
+              <a
+                href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
+                className="inline-flex items-center gap-2 font-semibold hover:underline"
+              >
+                <Phone className="size-4 shrink-0" aria-hidden="true" />
+                <span className="sr-only">Số điện thoại: </span>
+                {phone}
+              </a>
+            ) : null}
+          </address>
         </div>
       ) : null}
       {notice ? (
         <div
-          className={`flex items-center gap-3 overflow-hidden py-2.5 pl-4 ${address || phone ? (onCover ? "border-t border-white/15" : "border-t border-slate-200") : ""} ${onCover ? "bg-brand-600/80" : "bg-brand-50 text-brand-800"}`}
+          className={`flex items-center gap-3 overflow-hidden py-2.5 pl-4 ${onCover ? "bg-brand-600/80" : "bg-brand-50 text-brand-800"}`}
         >
           <Megaphone className="size-4 shrink-0" aria-hidden="true" />
           <p className="sr-only">Thông báo: {notice}</p>
