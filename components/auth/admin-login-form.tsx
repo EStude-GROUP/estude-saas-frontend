@@ -7,6 +7,7 @@ import { AuthNotice } from "@/components/auth/auth-notice";
 import { FormField } from "@/components/auth/form-field";
 import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/context/auth-context";
+import { useTenant } from "@/context/tenant-context";
 import { ApiError } from "@/lib/auth-api";
 import { getRoleHome } from "@/lib/role-routes";
 import type { UserRole } from "@/types/auth";
@@ -27,6 +28,11 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
   const [apiError, setApiError] = useState("");
   const [passwordChanged, setPasswordChanged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const tenant = useTenant();
+  const [failedCover, setFailedCover] = useState("");
+  const coverUrl = tenant?.branding.coverUrl;
+  // Admin sign-in stays neutral; school portals show the school's cover photo.
+  const showCover = role !== "ADMIN" && !!coverUrl?.startsWith("/api/v1/tenant/cover?") && coverUrl !== failedCover;
   const roleName = role === "ADMIN"
     ? "quản trị viên"
     : role === "TEACHER"
@@ -83,7 +89,20 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-white px-4 py-10">
+    <main className={`relative isolate grid min-h-screen place-items-center px-4 py-10 ${showCover ? "bg-slate-900" : "bg-white"}`}>
+      {showCover ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={coverUrl}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 -z-20 size-full object-cover"
+            onError={() => setFailedCover(coverUrl!)}
+          />
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-slate-950/35" />
+        </>
+      ) : null}
       <section className="w-full max-w-[420px] rounded-2xl border border-slate-200 bg-white p-6 shadow-lg shadow-slate-900/[0.06] sm:p-8">
         <BrandLogo wrapTenantName />
 
