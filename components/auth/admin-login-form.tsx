@@ -31,6 +31,7 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const tenant = useTenant();
   const [failedCover, setFailedCover] = useState("");
+  const [loadedCover, setLoadedCover] = useState("");
   const coverUrl = tenant?.branding.coverUrl;
   // Admin sign-in stays neutral; school portals show the school's cover photo.
   const showCover = role !== "ADMIN" && !!coverUrl?.startsWith("/api/v1/tenant/cover?") && coverUrl !== failedCover;
@@ -90,15 +91,22 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
   }
 
   return (
-    <main className={`relative isolate flex min-h-screen flex-col ${showCover ? "bg-slate-900" : "bg-white"}`}>
+    <main className={`relative isolate flex min-h-screen flex-col ${showCover ? "bg-gradient-to-br from-brand-700 to-slate-900" : "bg-white"}`}>
       {showCover ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            // A cached cover can finish before hydration attaches onLoad.
+            ref={(img) => {
+              if (img?.complete && img.naturalWidth > 0) setLoadedCover(coverUrl!);
+            }}
             src={coverUrl}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 -z-20 size-full object-cover"
+            fetchPriority="high"
+            decoding="async"
+            className={`absolute inset-0 -z-20 size-full object-cover transition-opacity duration-500 ${loadedCover === coverUrl ? "opacity-100" : "opacity-0"}`}
+            onLoad={() => setLoadedCover(coverUrl!)}
             onError={() => setFailedCover(coverUrl!)}
           />
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-slate-950/35" />
