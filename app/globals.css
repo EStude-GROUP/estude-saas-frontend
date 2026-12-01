@@ -267,3 +267,37 @@ main > div > div.pb-8 > div.mb-6:first-child {
   .print-paper { position: absolute; left: 0; top: 0; width: 100%; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: 0 !important; }
   @page { size: A4; margin: 14mm 14mm 16mm; }
 }
+
+/* Sign-in notice: two copies scroll left by one copy's width for a seamless loop. */
+.login-ticker-track {
+  animation: login-ticker linear infinite;
+}
+
+.login-ticker:hover .login-ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes login-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-ticker-track {
+    width: auto;
+    animation: none;
+  }
+
+  .login-ticker-track > span {
+    white-space: normal;
+    padding-right: 1rem;
+  }
+
+  .login-ticker-copy {
+    display: none;
+  }
+}
