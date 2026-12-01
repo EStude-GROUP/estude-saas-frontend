@@ -38,8 +38,8 @@ test("shows address, a dialable phone and a looping notice", async (t) => {
   const ui = await render(t, { address: "12 Lê Lợi, Quy Nhơn", phone: "0256 3822 123", loginNotice: "Nghỉ lễ 2/9" });
   assert.match(text(ui), /12 Lê Lợi, Quy Nhơn/);
   assert.equal(ui.root.findByType("a").props.href, "tel:02563822123");
-  const copies = ui.root.findAll((node) => node.type === "span" && node.children[0] === "Nghỉ lễ 2/9");
-  assert.equal(copies.length, 2, "two visual copies make the loop seamless");
+  const [track] = ui.root.findAll((node) => node.type === "span" && node.props.className?.includes("login-ticker-track"));
+  assert.deepEqual(track.children, ["Nghỉ lễ 2/9"], "one copy enters from the right edge");
   assert.match(text(ui), /Thông báo: /, "screen readers get the notice once");
 });
 

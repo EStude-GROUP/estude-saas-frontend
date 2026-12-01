@@ -1,20 +1,36 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { MapPin, Megaphone, Phone } from "lucide-react";
 import { useTenant } from "@/context/tenant-context";
+
+const TICKER_PX_PER_SECOND = 70;
 
 // School contact line and a looping notice under the portal sign-in card.
 // Text comes from the platform console and is rendered as plain text.
 export function LoginSchoolFooter({ onCover }: { onCover: boolean }) {
   const tenant = useTenant();
+  const track = useRef<HTMLSpanElement>(null);
+  const [duration, setDuration] = useState("20s");
   const address = tenant?.branding.address?.trim();
   const phone = tenant?.branding.phone?.trim();
   const notice = tenant?.branding.loginNotice?.trim();
+
+  // Constant reading speed: the track spans ticker width + notice width.
+  useEffect(() => {
+    const node = track.current;
+    if (!node) return;
+    const update = () =>
+      setDuration(`${Math.max(8, node.offsetWidth / TICKER_PX_PER_SECOND)}s`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [notice]);
+
   if (!address && !phone && !notice) return null;
 
   const muted = onCover ? "text-white/90" : "text-slate-600";
-  // Keep reading speed roughly constant whatever the notice length.
-  const duration = `${Math.max(18, Math.round((notice?.length ?? 0) * 0.28))}s`;
 
   return (
     <footer
@@ -53,15 +69,13 @@ export function LoginSchoolFooter({ onCover }: { onCover: boolean }) {
             className="login-ticker min-w-0 flex-1 overflow-hidden"
             aria-hidden="true"
           >
-            <div
-              className="login-ticker-track flex w-max font-medium"
+            <span
+              ref={track}
+              className="login-ticker-track inline-block whitespace-nowrap font-medium"
               style={{ animationDuration: duration }}
             >
-              <span className="whitespace-nowrap pr-16">{notice}</span>
-              <span className="login-ticker-copy whitespace-nowrap pr-16">
-                {notice}
-              </span>
-            </div>
+              {notice}
+            </span>
           </div>
         </div>
       ) : null}

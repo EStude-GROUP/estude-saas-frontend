@@ -268,8 +268,10 @@ main > div > div.pb-8 > div.mb-6:first-child {
   @page { size: A4; margin: 14mm 14mm 16mm; }
 }
 
-/* Sign-in notice: two copies scroll left by one copy's width for a seamless loop. */
+/* Sign-in notice: starts just past the right edge (padding = ticker width)
+   and scrolls until it has fully left on the left, then repeats. */
 .login-ticker-track {
+  padding-left: 100%;
   animation: login-ticker linear infinite;
 }
 
@@ -282,22 +284,14 @@ main > div > div.pb-8 > div.mb-6:first-child {
     transform: translateX(0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translateX(-100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .login-ticker-track {
-    width: auto;
-    animation: none;
-  }
-
-  .login-ticker-track > span {
+    padding-left: 0;
     white-space: normal;
-    padding-right: 1rem;
-  }
-
-  .login-ticker-copy {
-    display: none;
+    animation: none;
   }
 }
