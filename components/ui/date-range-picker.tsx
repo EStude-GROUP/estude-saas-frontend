@@ -31,6 +31,8 @@ interface DateRangePickerProps extends DateRangeValue, PickerControlProps {
   className?: string;
   buttonClassName?: string;
   singleDate?: boolean;
+  required?: boolean;
+  placeholder?: string;
   onClear?: () => void;
 }
 
@@ -218,6 +220,8 @@ export function DateRangePicker({
   className,
   buttonClassName,
   singleDate = false,
+  required,
+  placeholder,
   onClear,
   id,
   disabled,
@@ -230,6 +234,14 @@ export function DateRangePicker({
   const today = useMemo(() => normalizeDate(new Date()), []);
   const presets = useMemo(() => getPresets(today), [today]);
   const [open, setOpen] = useState(false);
+  const textInputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<{ source: string; text: string; message: string } | null>(null);
+  const [showInputError, setShowInputError] = useState(false);
+  const activeDraft = draft?.source === from ? draft : null;
+  const inputError = activeDraft?.message ?? "";
+  useEffect(() => {
+    textInputRef.current?.setCustomValidity(inputError);
+  }, [inputError]);
   const [visibleMonth, setVisibleMonth] = useState(() =>
     startOfMonth(parseDate(from) ?? today),
   );
@@ -257,6 +269,8 @@ export function DateRangePicker({
   function handleDaySelect(date: Date) {
     const value = toDateValue(date);
     if (singleDate) {
+      setDraft(null);
+      setShowInputError(false);
       onChange({ from: value, to: value });
       setOpen(false);
       return;
@@ -284,17 +298,55 @@ export function DateRangePicker({
   const displayFrom = from ? formatDate(from) : "Từ ngày";
   const displayTo = to ? formatDate(to) : "Đến ngày";
 
+  function handleTextChange(text: string) {
+    const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
+    const candidate = match ? `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}` : "";
+    const validDate = Boolean(candidate && parseDate(candidate));
+    let message = "";
+    if (text && !validDate) message = "Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.";
+    else if (candidate && min && candidate < min) message = `Ngày phải từ ${formatDate(min)} trở đi.`;
+    else if (candidate && max && candidate > max) message = `Ngày không được sau ${formatDate(max)}.`;
+    const next = message ? from : candidate;
+    textInputRef.current?.setCustomValidity(message);
+    setDraft({ source: next, text, message });
+    if (!message) onChange({ from: next, to: next });
+  }
+
   return (
     <div ref={containerRef} className={cn("relative", className)} onKeyDown={(event) => {
       if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); containerRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }
     }}>
-      <button
+      {singleDate ? <>
+        <div className={cn("flex h-11 items-center rounded-xl border border-slate-200 bg-white text-sm focus-within:border-brand-400", disabled && "bg-slate-50 text-slate-400", showInputError && inputError && "border-rose-400", buttonClassName)}>
+          <input
+            ref={textInputRef}
+            id={id}
+            type="text"
+            autoComplete="off"
+            disabled={disabled}
+            required={required}
+            placeholder={placeholder ?? "dd/mm/yyyy"}
+            aria-label={ariaLabel ?? "Ngày"}
+            aria-invalid={showInputError && Boolean(inputError) || undefined}
+            aria-describedby={showInputError && inputError && id ? `${id}-date-error` : undefined}
+            value={activeDraft?.text ?? formatDate(from)}
+            onChange={(event) => handleTextChange(event.target.value)}
+            onBlur={() => { setShowInputError(true); if (!inputError) setDraft(null); }}
+            onInvalid={() => setShowInputError(true)}
+            className="h-full w-full min-w-0 rounded-[inherit] bg-transparent px-3.5 text-slate-700 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
+          />
+          <button type="button" disabled={disabled} aria-label={`Mở lịch ${ariaLabel ?? "chọn ngày"}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((current) => !current)} className="mr-1 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed">
+            <CalendarDays className="size-4" />
+          </button>
+        </div>
+        {showInputError && inputError ? <p id={id ? `${id}-date-error` : undefined} role="alert" className="mt-1.5 text-xs text-rose-600">{inputError}</p> : null}
+      </> : <button
         id={id}
         disabled={disabled}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={ariaLabel ?? (singleDate ? "Chọn ngày" : "Lọc theo khoảng thời gian")}
+        aria-label={ariaLabel ?? "Lọc theo khoảng thời gian"}
         onClick={() => setOpen((current) => !current)}
         className={cn(
           "flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-left text-sm outline-none transition hover:border-slate-300 focus:border-brand-400",
@@ -304,22 +356,14 @@ export function DateRangePicker({
         )}
       >
         <CalendarDays className="size-4 shrink-0 text-slate-400" />
-        {singleDate ? (
-          <span className={cn("min-w-0 truncate", !from && "text-slate-400")}>
-            {displayFrom}
-          </span>
-        ) : (
-          <>
-            <span className={cn("min-w-0 truncate", !from && "text-slate-400")}>
-              {displayFrom}
-            </span>
-            <span className="shrink-0 text-slate-400">-</span>
-            <span className={cn("min-w-0 truncate", !to && "text-slate-400")}>
-              {displayTo}
-            </span>
-          </>
-        )}
-      </button>
+        <span className={cn("min-w-0 truncate", !from && "text-slate-400")}>
+          {displayFrom}
+        </span>
+        <span className="shrink-0 text-slate-400">-</span>
+        <span className={cn("min-w-0 truncate", !to && "text-slate-400")}>
+          {displayTo}
+        </span>
+      </button>}
       {onClear && (from || to) ? (
         <button
           type="button"
@@ -377,6 +421,7 @@ export function DateRangePicker({
               onDaySelect={handleDaySelect}
               min={min}
               max={max}
+              onMonthChange={singleDate ? setVisibleMonth : undefined}
               onPreviousMonth={() => setVisibleMonth((month) => addMonths(month, -1))}
               onPreviousYear={() => setVisibleMonth((month) => addMonths(month, -12))}
               onNextMonth={
@@ -598,9 +643,11 @@ function CalendarMonth({
   className,
   min,
   max,
+  onMonthChange,
 }: {
   min?: string;
   max?: string;
+  onMonthChange?: (month: Date) => void;
   month: Date;
   today: Date;
   from: string;
@@ -615,12 +662,14 @@ function CalendarMonth({
   const days = createCalendarDays(month);
   const selectedFrom = parseDate(from);
   const selectedTo = parseDate(to);
+  const firstYear = parseDate(min ?? "")?.getFullYear() ?? Math.min(1900, month.getFullYear());
+  const lastYear = parseDate(max ?? "")?.getFullYear() ?? Math.max(today.getFullYear() + 100, month.getFullYear());
 
   return (
     <div className={cn("min-w-0 p-3", className)}>
-      <div className="grid h-8 grid-cols-[56px_minmax(0,1fr)_56px] items-center">
+      <div className={cn("grid items-center", onMonthChange ? "grid-cols-[28px_minmax(0,1fr)_28px] gap-1" : "h-8 grid-cols-[56px_minmax(0,1fr)_56px]")}>
         <div className="flex">
-          {onPreviousYear ? (
+          {onPreviousYear && !onMonthChange ? (
             <CalendarNavButton label="Năm trước" onClick={onPreviousYear}>
               <ChevronsLeft className="size-4" />
             </CalendarNavButton>
@@ -631,16 +680,44 @@ function CalendarMonth({
             </CalendarNavButton>
           ) : null}
         </div>
-        <p className="whitespace-nowrap text-center text-xs font-bold capitalize text-slate-700">
+        {onMonthChange ? <div className="grid min-w-0 grid-cols-2 gap-1">
+          <CustomSelect
+            ariaLabel="Tháng"
+            value={String(month.getMonth())}
+            buttonClassName="!h-8 !gap-1 !px-2 !text-xs"
+            options={Array.from({ length: 12 }, (_, index) => {
+              const target = createDate(month.getFullYear(), index, 1);
+              return {
+                value: String(index), label: `Tháng ${index + 1}`,
+                disabled: Boolean(min && toDateValue(endOfMonth(target)) < min || max && toDateValue(target) > max),
+              };
+            })}
+            onValueChange={(value) => onMonthChange(createDate(month.getFullYear(), Number(value), 1))}
+          />
+          <CustomSelect
+            ariaLabel="Năm"
+            value={String(month.getFullYear())}
+            searchable
+            searchPlaceholder="Nhập năm"
+            buttonClassName="!h-8 !gap-1 !px-2 !text-xs"
+            options={Array.from({ length: Math.max(0, lastYear - firstYear + 1) }, (_, index) => ({ value: String(lastYear - index), label: String(lastYear - index) }))}
+            onValueChange={(value) => {
+              const year = Number(value);
+              const lowerMonth = year === firstYear ? parseDate(min ?? "")?.getMonth() ?? 0 : 0;
+              const upperMonth = year === lastYear ? parseDate(max ?? "")?.getMonth() ?? 11 : 11;
+              onMonthChange(createDate(year, Math.max(lowerMonth, Math.min(upperMonth, month.getMonth())), 1));
+            }}
+          />
+        </div> : <p className="whitespace-nowrap text-center text-xs font-bold capitalize text-slate-700">
           {monthFormatter.format(month)}
-        </p>
+        </p>}
         <div className="flex justify-end">
           {onNextMonth ? (
             <CalendarNavButton label="Tháng sau" onClick={onNextMonth}>
               <ChevronRight className="size-4" />
             </CalendarNavButton>
           ) : null}
-          {onNextYear ? (
+          {onNextYear && !onMonthChange ? (
             <CalendarNavButton label="Năm sau" onClick={onNextYear}>
               <ChevronsRight className="size-4" />
             </CalendarNavButton>

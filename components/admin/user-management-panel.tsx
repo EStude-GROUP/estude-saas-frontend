@@ -3,7 +3,8 @@
 import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/responsive-filter-toolbar";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "@/lib/portal-navigation";
+import { useRouter, useSearchParams } from "@/lib/portal-navigation";
+import { usePermissions } from "@/context/permissions-context";
 import { Eye, LoaderCircle, Pencil, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AuditActor } from "@/components/admin/audit-actor";
@@ -132,6 +133,10 @@ function AssignedClassesCell({ user }: { user: User }) {
 
 export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedEditId = searchParams.get("editUser");
+  const { can } = usePermissions();
+  const canEdit = can("accounts.update");
   const { notify } = useActionNotification();
   const [users, setUsers] = useState<User[]>([]);
   const [page, setPage] = useState(1);
@@ -206,7 +211,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
     setSelectedUser(null);
   }, [role]);
 
-  function openEditor(user: User) {
+  const openEditor = useCallback((user: User) => {
     setViewedUser(null);
     setSelectedUser(user);
     setFullName(user.fullName);
@@ -217,7 +222,29 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
     setGender(user.gender ?? "");
     setBirthday(user.birthday?.slice(0, 10) ?? "");
     setEditError("");
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!requestedEditId || !canEdit) return;
+    let cancelled = false;
+    void authenticatedRequest<User>(`/users/${encodeURIComponent(requestedEditId)}`)
+      .then((user) => {
+        if (cancelled) return;
+        if (user.role !== role) {
+          setListError("Tài khoản không thuộc nhóm người dùng này.");
+          return;
+        }
+        openEditor(user);
+        const query = new URLSearchParams(searchParams.toString());
+        query.delete("editUser");
+        const directory = { STUDENT: "students", TEACHER: "teachers", PARENT: "parents" }[role];
+        router.replace(`/admin/users/${directory}${query.size ? `?${query}` : ""}`, { scroll: false });
+      })
+      .catch((error) => {
+        if (!cancelled) setListError(getErrorMessage(error, "Không thể tải thông tin người dùng cần chỉnh sửa."));
+      });
+    return () => { cancelled = true; };
+  }, [requestedEditId, canEdit, role, openEditor, router, searchParams]);
 
   function openViewer(user: User) {
     if (user.role === "STUDENT") {

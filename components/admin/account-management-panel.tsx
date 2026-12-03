@@ -21,6 +21,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { loadAccountDirectory } from "@/lib/account-directory";
+import { useRouter } from "@/lib/portal-navigation";
 import { AccountPasswordResetPanel } from "./account-password-reset-panel";
 import { Button } from "@/components/ui/button";
 import { AuditActor } from "@/components/admin/audit-actor";
@@ -103,7 +104,9 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function AccountManagementPanel() {
+  const router = useRouter();
   const { can } = usePermissions();
+  const canEdit = can("accounts.update");
   const { notify } = useActionNotification();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -375,6 +378,16 @@ export function AccountManagementPanel() {
     if (user.role === "PARENT" && can('parent_links.read')) void loadParentLinks(user.id);
   }
 
+  function openUserDetails(user: User) {
+    if (!canEdit) return;
+    if (user.role === "ADMIN") {
+      openEditor(user);
+      return;
+    }
+    const directory = { STUDENT: "students", TEACHER: "teachers", PARENT: "parents" }[user.role];
+    router.push(`/admin/users/${directory}?editUser=${encodeURIComponent(user.id)}`);
+  }
+
   async function loadParentLinks(parentId: string) {
     setLoadingParentLinks(true);
     setEditError("");
@@ -620,7 +633,20 @@ export function AccountManagementPanel() {
                 <TableEmptyRow colSpan={9} />
               ) : (
                 users.map((user, index) => (
-                  <tr key={user.id} className="transition hover:bg-slate-50/70">
+                  <tr key={user.id}
+                    className={`transition hover:bg-slate-50/70 ${canEdit ? "cursor-pointer focus-visible:bg-blue-50 focus-visible:outline-none" : ""}`}
+                    tabIndex={canEdit ? 0 : undefined}
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+                      openUserDetails(user);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget || !canEdit) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openUserDetails(user);
+                      }
+                    }}>
                     <TableCell className="text-center text-xs text-slate-400">
                       {(page - 1) * limit + index + 1}
                     </TableCell>

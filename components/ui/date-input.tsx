@@ -39,8 +39,8 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
     {label && <label htmlFor={controlId} className="mb-2 block text-sm font-bold text-slate-700">{label}</label>}
     <input {...props} ref={native} type={type} value={value} defaultValue={defaultValue} tabIndex={-1} aria-hidden="true" className="pointer-events-none sr-only"
       onChange={(event) => { setLocal(event.target.value); setInvalid(""); onChange?.(event); }}
-      onInvalid={(event) => { event.preventDefault(); setInvalid(event.currentTarget.validationMessage); container.current?.querySelector<HTMLButtonElement>("button")?.focus(); onInvalid?.(event); }} />
-    {type === "date" ? <DateRangePicker {...pickerProps} from={current} to={current} singleDate onChange={(range) => change(range.from)} />
+      onInvalid={(event) => { event.preventDefault(); setInvalid(event.currentTarget.validationMessage); container.current?.querySelector<HTMLElement>('input[type="text"], button')?.focus(); onInvalid?.(event); }} />
+    {type === "date" ? <DateRangePicker {...pickerProps} required={props.required} placeholder={props.placeholder} from={current} to={current} singleDate onChange={(range) => change(range.from)} />
       : type === "datetime-local" ? <DateTimePicker {...pickerProps} value={current} onChange={change} />
       : <span className="flex items-center gap-2" role="group" aria-label={inheritedLabel ?? "Chọn giờ"}>
         <CustomSelect id={controlId} className="min-w-0 flex-1" ariaLabel={`${inheritedLabel ?? "Thời gian"} · Giờ`} disabled={disabled} value={current.slice(0, 2)} options={Array.from({ length: 24 }, (_, n) => ({ value: String(n).padStart(2, "0"), label: String(n).padStart(2, "0") }))} onValueChange={(hour) => change(`${hour}:${current.slice(3, 5) || "00"}`)} />

@@ -1,0 +1,86 @@
+require('./helpers/register-ui.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
+const ts = require('typescript'), React = require('react');
+const { create, act } = require('react-test-renderer');
+global.IS_REACT_ACT_ENVIRONMENT = true;
+const flush = () => new Promise(setImmediate);
+const sample = role => ({ id: `id-${role}`, fullName: `Fixture ${role}`, accountName: `fixture-${role.toLowerCase()}`, role, status: 'ACTIVE', createdAt: null, lastLoginAt: null });
+async function setup(t, component, { users = [], role = 'STUDENT', editId = '', detail, allowed = true } = {}) {
+  const pushes = [], replaces = [], requests = [];
+  const router = { push: href => pushes.push(href), replace: href => replaces.push(href) };
+  const query = new URLSearchParams(editId ? { editUser: editId } : {});
+  const filename = path.resolve(`components/admin/${component}.tsx`), loaded = new Module(filename, module);
+  loaded.filename = filename; loaded.paths = Module._nodeModulePaths(path.dirname(filename));
+  const original = loaded.require.bind(loaded);
+  const Input = ({ label, ...props }) => React.createElement('input', { 'aria-label': label, ...props });
+  const mocks = {
+    '@/lib/portal-navigation': { useRouter: () => router, useSearchParams: () => query },
+    '@/context/permissions-context': { usePermissions: () => ({ can: () => allowed }) },
+    '@/components/ui/action-notification': { useActionNotification: () => ({ notify() {} }) },
+    '@/lib/auth-api': { ApiError: class ApiError extends Error {}, authenticatedRequest: async (url, options) => {
+      requests.push([url, options]);
+      if (url.startsWith('/users?')) return { items: users, meta: { total: users.length, totalPages: 1 } };
+      if (detail && url === `/users/${encodeURIComponent(editId)}`) return detail;
+      throw new Error('Unexpected request');
+    } },
+    '@/components/ui/form-control': { Input, CustomSelect: () => null, FileInput: () => null },
+    '@/components/ui/date-range-picker': { DateRangePicker: () => null, DateInput: Input },
+    '@/components/ui/responsive-filter-toolbar': { defineToolbarFilter: value => value, ResponsiveFilterToolbar: () => null },
+    '@/components/ui/debounced-search-input': { DebouncedSearchInput: () => null },
+    '@/components/ui/data-table-footer': { DataTableFooter: () => null },
+    '@/components/admin/audit-actor': { AuditActor: () => null },
+    '@/components/ui/table-scroll-area': { TableScrollArea: ({ children }) => React.createElement('div', null, children) },
+    '@/components/ui/confirmation-dialog': { ConfirmationDialog: () => null },
+    '@/components/ui/modal': { Modal: ({ open, title, children }) => open ? React.createElement('section', { 'aria-label': title }, children) : null },
+    '@/components/ui/button': { Button: ({ permission, children, ...props }) => { void permission; return React.createElement('button', props, children); } },
+    './account-password-reset-panel': { AccountPasswordResetPanel: () => null },
+  };
+  loaded.require = id => Object.hasOwn(mocks, id) ? mocks[id] : original(id);
+  loaded._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
+  } }).outputText, filename);
+  const Component = loaded.exports[component === 'account-management-panel' ? 'AccountManagementPanel' : 'UserManagementPanel'];
+  let view; await act(async () => { view = create(React.createElement(Component, { role })); await flush(); });
+  t.after(async () => act(async () => view.unmount()));
+  return { view, pushes, replaces, requests };
+}
+for (const [role, directory] of [['STUDENT', 'students'], ['TEACHER', 'teachers'], ['PARENT', 'parents']]) {
+  test(`clicking a ${role} account opens its full profile editor`, async t => {
+    const user = sample(role), f = await setup(t, 'account-management-panel', { users: [user] });
+    const row = f.view.root.findAllByType('tr').find(node => node.props.tabIndex === 0);
+    await act(async () => row.props.onClick({ target: { closest: () => null } }));
+    assert.deepEqual(f.pushes, [`/admin/users/${directory}?editUser=${user.id}`]);
+    const target = {};
+    await act(async () => row.props.onKeyDown({ target, currentTarget: target, key: 'Enter', preventDefault() {} }));
+    assert.equal(f.pushes.length, 2);
+  });
+}
+test('clicking or using the keyboard on a row action does not navigate, and read-only users cannot edit', async t => {
+  const f = await setup(t, 'account-management-panel', { users: [sample('STUDENT')] });
+  const row = f.view.root.findAllByType('tr').find(node => node.props.tabIndex === 0);
+  await act(async () => row.props.onClick({ target: { closest: () => ({}) } }));
+  await act(async () => row.props.onKeyDown({ target: {}, currentTarget: {}, key: ' ', preventDefault() {} }));
+  assert.equal(f.pushes.length, 0);
+  const readonly = await setup(t, 'account-management-panel', { users: [sample('STUDENT')], allowed: false });
+  const readonlyRow = readonly.view.root.findAllByType('tr').find(node => node.props.onClick);
+  assert.equal(readonlyRow.props.tabIndex, undefined);
+  await act(async () => readonlyRow.props.onClick({ target: { closest: () => null } }));
+  assert.equal(readonly.pushes.length, 0);
+});
+test('the user editor loads the exact account even when it is not in the current page of results', async t => {
+  const detail = { ...sample('STUDENT'), id: 'requested', birthday: '2000-02-29', phoneNumber: 'fixture-phone' };
+  const f = await setup(t, 'user-management-panel', { editId: 'requested', detail });
+  assert.ok(f.requests.some(([url]) => url === '/users/requested'));
+  assert.equal(f.view.root.findByProps({ 'aria-label': 'Ngày sinh' }).props.value, '2000-02-29');
+  assert.equal(f.view.root.findByProps({ 'aria-label': 'Họ và tên' }).props.value, detail.fullName);
+  assert.deepEqual(f.replaces, ['/admin/users/students']);
+});
+test('a mismatched role or missing edit permission never opens a linked editor', async t => {
+  const wrong = await setup(t, 'user-management-panel', { editId: 'teacher', detail: sample('TEACHER') });
+  assert.equal(wrong.view.root.findAllByProps({ 'aria-label': 'Cập nhật thông tin người dùng' }).length, 0);
+  assert.match(JSON.stringify(wrong.view.toJSON()), /không thuộc nhóm/);
+  const denied = await setup(t, 'user-management-panel', { editId: 'student', detail: sample('STUDENT'), allowed: false });
+  assert.equal(denied.requests.some(([url]) => url === '/users/student'), false);
+});
