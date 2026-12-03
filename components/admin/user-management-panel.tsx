@@ -1,5 +1,7 @@
 "use client";
 
+import { VietnamAddressFields } from "@/components/ui/vietnam-address-fields";
+
 import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/responsive-filter-toolbar";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -160,6 +162,8 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const [gender, setGender] = useState("");
   const [birthday, setBirthday] = useState("");
   const [provinceCity, setProvinceCity] = useState("");
+  const [wardCommune, setWardCommune] = useState("");
+  const [specificAddress, setSpecificAddress] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -223,6 +227,8 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
     setGender(user.gender ?? "");
     setBirthday(user.birthday?.slice(0, 10) ?? "");
     setProvinceCity(user.provinceCity ?? "");
+    setWardCommune(user.wardCommune ?? "");
+    setSpecificAddress(user.specificAddress ?? "");
     setEditError("");
   }, []);
 
@@ -282,6 +288,8 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
             gender: gender || null,
             birthday: birthday || null,
             provinceCity: provinceCity.trim() || null,
+            wardCommune: wardCommune.trim() || null,
+            specificAddress: specificAddress.trim() || null,
           }),
         },
       );
@@ -627,6 +635,12 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
                     {displayValue(viewedUser.provinceCity)}
                   </p>
                 </div>
+                <div>
+                  <p className="text-xs text-slate-400">Phường/Xã/Đặc khu</p>
+                  <p className="mt-1 font-semibold text-slate-800">
+                    {displayValue(viewedUser.wardCommune)}
+                  </p>
+                </div>
                 <div className="sm:col-span-2 lg:col-span-3">
                   <p className="text-xs text-slate-400">Địa chỉ cụ thể</p>
                   <p className="mt-1 font-semibold text-slate-800">
@@ -793,15 +807,13 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
               value={birthday}
               onChange={(event) => setBirthday(event.target.value)}
             />
-            <Input
-              className="!rounded-lg"
-              containerClassName="sm:col-span-2"
-              label="Tỉnh/Thành phố"
-              maxLength={500}
-              autoComplete="address-level1"
-              value={provinceCity}
-              onChange={(event) => setProvinceCity(event.target.value)}
-              placeholder="Nhập tỉnh hoặc thành phố"
+            <VietnamAddressFields
+              value={{ provinceCity, wardCommune, specificAddress }}
+              onChange={(address) => {
+                setProvinceCity(address.provinceCity);
+                setWardCommune(address.wardCommune);
+                setSpecificAddress(address.specificAddress);
+              }}
             />
           </div>
 

@@ -90,25 +90,35 @@ test('a mismatched role or missing edit permission never opens a linked editor',
 
 for (const role of ['STUDENT', 'TEACHER', 'PARENT']) {
   test(`${role} profile loads, updates and clears its province/city`, async t => {
-    const detail = { ...sample(role), provinceCity: 'Gia Lai' };
+    const detail = { ...sample(role), provinceCity: 'Gia Lai', wardCommune: 'Phường Quy Nhơn', specificAddress: '10 Đường mẫu' };
     const f = await setup(t, 'user-management-panel', { role, users: [detail], editId: detail.id, detail });
-    const province = () => f.view.root.findByProps({ 'aria-label': 'Tỉnh/Thành phố' });
+    const province = () => f.view.root.findByProps({ label: 'Tỉnh/Thành phố' });
+    const ward = () => f.view.root.findByProps({ label: 'Phường/Xã/Đặc khu' });
+    const address = () => f.view.root.findByProps({ label: 'Địa chỉ cụ thể' });
     const submit = async () => act(async () => {
       await f.view.root.findByType('form').props.onSubmit({ preventDefault() {} });
     });
     const reopen = async () => act(async () => {
       f.view.root.findAllByType('button').find(node => node.props['aria-label'] === `Chỉnh sửa thông tin ${detail.fullName}`).props.onClick({ stopPropagation() {} });
     });
-    assert.equal(province().props.value, 'Gia Lai');
-    await act(async () => province().props.onChange({ target: { value: '  Thành phố Hồ Chí Minh  ' } }));
+    assert.equal(province().props.value, 'Tỉnh Gia Lai');
+    assert.equal(ward().props.value, 'Phường Quy Nhơn');
+    assert.equal(address().props.value, '10 Đường mẫu');
+    await act(async () => province().props.onValueChange('Thành phố Hồ Chí Minh'));
+    assert.equal(ward().props.value, '');
+    await act(async () => ward().props.onValueChange('Phường Sài Gòn'));
+    await act(async () => address().props.onChange({ target: { value: '  20 Đường mẫu  ' } }));
     await submit();
     const writes = () => f.requests.filter(([, options]) => options?.method === 'PATCH');
     assert.equal(JSON.parse(writes()[0][1].body).provinceCity, 'Thành phố Hồ Chí Minh');
+    assert.equal(JSON.parse(writes()[0][1].body).wardCommune, 'Phường Sài Gòn');
+    assert.equal(JSON.parse(writes()[0][1].body).specificAddress, '20 Đường mẫu');
     await reopen();
     assert.equal(province().props.value, 'Thành phố Hồ Chí Minh');
-    await act(async () => province().props.onChange({ target: { value: '   ' } }));
+    await act(async () => province().props.onValueChange(''));
     await submit();
     assert.equal(JSON.parse(writes()[1][1].body).provinceCity, null);
+    assert.equal(JSON.parse(writes()[1][1].body).wardCommune, null);
     await reopen();
     assert.equal(province().props.value, '');
   });

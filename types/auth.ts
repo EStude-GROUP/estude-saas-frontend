@@ -20,6 +20,7 @@ export interface User {
   gender?: "M" | "F" | null;
   birthday?: string | null;
   provinceCity?: string | null;
+  wardCommune?: string | null;
   specificAddress?: string | null;
   cccd?: string | null;
   degree?: string | null;

@@ -47,7 +47,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
         <span aria-hidden="true">:</span>
         <CustomSelect className="min-w-0 flex-1" ariaLabel={`${inheritedLabel ?? "Thời gian"} · Phút`} disabled={disabled} value={current.slice(3, 5)} options={Array.from({ length: 60 }, (_, n) => ({ value: String(n).padStart(2, "0"), label: String(n).padStart(2, "0") }))} onValueChange={(minute) => change(`${current.slice(0, 2) || "00"}:${minute}`)} />
       </span>}
-    {!props.required && !disabled && current && <button type="button" className="mt-1 text-xs text-slate-500 hover:text-brand-700" onClick={() => change("")}>Xóa ngày giờ</button>}
+    {type !== "date" && !props.required && !disabled && current && <button type="button" className="mt-1 text-xs text-slate-500 hover:text-brand-700" onClick={() => change("")}>Xóa ngày giờ</button>}
     {(hint || error || invalid) && <span className={`mt-1.5 block text-xs ${error || invalid ? "text-rose-600" : "text-slate-400"}`}>{error || invalid || hint}</span>}
   </span>;
 });

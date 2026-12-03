@@ -557,8 +557,7 @@ export function StudentDetailPanel({
                     <div>
                       <dt className="text-xs text-slate-400">Địa chỉ</dt>
                       <dd className="mt-0.5 font-semibold leading-5 text-slate-700">
-                        {displayValue(student.specificAddress)},{" "}
-                        {displayValue(student.provinceCity)}
+                        {[student.specificAddress, student.wardCommune, student.provinceCity].filter(Boolean).join(", ") || "--"}
                       </dd>
                     </div>
                   </div>
