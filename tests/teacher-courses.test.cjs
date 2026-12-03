@@ -20,7 +20,7 @@ function loadSelection() {
   return loaded.exports.selectedTeacherSubjectId;
 }
 
-function loadPanel(classes) {
+function loadPanel(classes, nativeCourses = []) {
   const filename = path.resolve("components/teacher/assigned-courses-panel.tsx");
   const loaded = new Module(filename, module);
   loaded.filename = filename;
@@ -30,7 +30,7 @@ function loadPanel(classes) {
     if (id === "next/link") return { __esModule: true, default: ({ href, children, ...props }) =>
       React.createElement("a", { href, ...props }, children) };
     if (id === "lucide-react") return new Proxy({}, { get: () => () => React.createElement("svg") });
-    if (id === "@/lib/course-offering-api") return { courseOfferingApi: { list: async () => [] } };
+    if (id === "@/lib/course-offering-api") return { courseOfferingApi: { list: async () => nativeCourses } };
     if (id === "@/lib/assessment-api") return { academicDataService: {
       getTeacherAssignedClasses: async () => classes,
     } };
@@ -81,4 +81,15 @@ test("course deep link selects only an assigned subject", () => {
   assert.equal(select(subjects, "?subjectId=physics"), "physics");
   assert.equal(select(subjects, "?subjectId=other-class-subject"), "math");
   assert.equal(select([], "?subjectId=physics"), "");
+});
+
+test("a historical course with an inactive subject remains visible when current class scope omits it", async t => {
+  const Panel = loadPanel([], [{id:"history", primaryClassId:"class-old", subjectId:"math", activeStudentCount:3,
+    schoolClass:{id:"class-old",code:"OLD",name:"Lớp lịch sử"},
+    subject:{id:"math",code:"MATH",name:"Math",vietnameseName:"Toán",isActive:false}}]);
+  let renderer;
+  await act(async()=>{renderer=create(React.createElement(Panel));await new Promise(setImmediate);});
+  t.after(async()=>act(async()=>renderer.unmount()));
+  assert.match(JSON.stringify(renderer.toJSON()),/Không hoạt động/);
+  assert.equal(renderer.root.findByType("a").props.href,"/teacher/classes/class-old?subjectId=math&courseOfferingId=history");
 });

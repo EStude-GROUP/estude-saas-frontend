@@ -1,5 +1,7 @@
 "use client";
 
+import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
+
 import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/responsive-filter-toolbar";
 
 import { OnlineSessionPanel } from "@/components/online-sessions/session-panel";
@@ -209,6 +211,7 @@ export function StudentCoursesPage() {
                 <h2 className="mt-5 text-lg font-black text-slate-950">
                   {getVietnameseSubjectName(course.subject)}
                 </h2>
+                <SubjectInactiveLabel subject={course.subject} />
                 <div className="mt-4 space-y-3 rounded-xl bg-slate-50 p-3.5 text-sm text-slate-600">
                   <p className="flex items-center gap-2"><BookOpen className="size-4 shrink-0 text-brand-500" /><span className="font-semibold text-slate-700">{course.schoolClass.name}</span></p>
                   <p className="flex items-center gap-2"><Hash className="size-4 shrink-0 text-brand-500" />Mã lớp: <b className="text-slate-800">{course.schoolClass.code}</b></p>

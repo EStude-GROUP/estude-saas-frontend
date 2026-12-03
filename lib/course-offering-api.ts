@@ -19,7 +19,7 @@ export interface CourseOffering {
   status: CourseStatus;
   readyForOpen: boolean;
   schoolClass?: { id: string; code: string; name: string };
-  subject?: { id: string; code: string; name: string; vietnameseName: string | null };
+  subject?: { id: string; code: string; name: string; vietnameseName: string | null; isActive?: boolean };
   term?: { id: string; name: string; status: string };
   activeTeachers: Array<{ teacherId: string; role: CourseTeacherRole }>;
   activeStudentCount: number;

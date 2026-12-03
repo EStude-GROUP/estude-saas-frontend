@@ -1,5 +1,7 @@
 "use client";
 
+import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
+
 import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/responsive-filter-toolbar";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -206,7 +208,7 @@ export function CourseOfferingPanel() {
               const statusClass = { DRAFT: "bg-slate-100 text-slate-600", OPEN: "bg-emerald-50 text-emerald-700", CLOSED: "bg-amber-50 text-amber-700", ARCHIVED: "bg-slate-100 text-slate-500" }[course.status];
               return <tr key={course.id} className="transition hover:bg-slate-50/70">
                 <TableCell className="text-center text-xs text-slate-400">{(page - 1) * pageSize + index + 1}</TableCell>
-                <TableCell><span className="block font-bold text-slate-900">{course.displayNameOverride || subject?.vietnameseName || subject?.name || course.displayName}</span></TableCell>
+                <TableCell><span className="block font-bold text-slate-900">{course.displayNameOverride || subject?.vietnameseName || subject?.name || course.displayName}</span><SubjectInactiveLabel subject={subject} /></TableCell>
                 <TableCell className="font-bold text-brand-700">{schoolClass?.name ?? "--"}</TableCell>
                 <TableCell>{years.find((year) => year.id === course.academicYearId)?.name ?? "--"}</TableCell>
                 <TableCell>{course.term?.name ?? terms.find((term) => term.id === course.termId)?.name ?? "--"}</TableCell>

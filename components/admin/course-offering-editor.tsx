@@ -1,5 +1,7 @@
 "use client";
 
+import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle, Search } from "lucide-react";
 import { usePermissions } from "@/context/permissions-context";
@@ -82,6 +84,7 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
   const hasMarks = Boolean(view?.items.some((item)=>item.resultChannel==="OFFICIAL") || view?.students.some((student) => student.record));
   const bookReadOnly = current.status === "CLOSED" || current.status === "ARCHIVED" || view?.schoolClass?.isActive === false || view?.year?.status === "COMPLETED" || (view ? ["COMPLETED", "LOCKED"].includes(view.term.status) : false);
   const editable = !saving && current.status !== "ARCHIVED";
+  const assignmentsEditable = editable && current.subject?.isActive !== false;
   const openAllowed = current.term?.status === "ACTIVE" && current.readyForOpen;
   const valid = validGradePolicy(policy) && Boolean(members) && !loading && editable && (status !== "OPEN" || Boolean(primaryId) && (current.status !== "DRAFT" || openAllowed)) &&
     Number.isInteger(policy.annualPeriods) && policy.annualPeriods >= 35 && policy.annualPeriods <= 1000;
@@ -133,13 +136,15 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
       {status === "OPEN" && !primaryId && <p role="alert" className="text-sm text-amber-700">Chọn giáo viên chính để giảng dạy môn học.</p>}
       <section className="space-y-3 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
         <h3 className="font-bold text-slate-900">Phân công giáo viên</h3>
-        <CustomSelect label="Giáo viên chính" value={primaryId} disabled={!editable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setCoTeacherIds((ids) => ids.filter((value) => value !== id)); }} />
+        <SubjectInactiveLabel subject={current.subject} />
+        {current.subject?.isActive === false && <p className="text-xs text-slate-500">Môn học không hoạt động, không được phân công thêm giáo viên.</p>}
+        <CustomSelect label="Giáo viên chính" value={primaryId} disabled={!assignmentsEditable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setCoTeacherIds((ids) => ids.filter((value) => value !== id)); }} />
         <details className="rounded-xl border border-slate-200 p-3">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Giáo viên đồng giảng ({coTeacherIds.length})</summary>
           <div className="mt-3 space-y-2">
             <Input containerClassName="search-field" icon={Search} aria-label="Tìm giáo viên đồng giảng" placeholder="Tìm giáo viên..." value={teacherSearch} onChange={(event) => setTeacherSearch(event.target.value)} />
             <div className="max-h-44 space-y-2 overflow-y-auto">{teacherOptions.filter((teacher) => teacher.value !== primaryId && matchesSearchKeyword(normalizeSearchKeyword(teacher.label), teacherSearch)).map((teacher) => <label key={teacher.value} className="flex items-center gap-2 rounded-lg p-2 text-sm text-slate-700">
-              <Checkbox checked={coTeacherIds.includes(teacher.value)} disabled={!editable || !can("course_offerings.assign")} onChange={(event) => setCoTeacherIds((ids) => event.target.checked ? [...ids, teacher.value] : ids.filter((id) => id !== teacher.value))} />{teacher.label}
+              <Checkbox checked={coTeacherIds.includes(teacher.value)} disabled={!assignmentsEditable || !can("course_offerings.assign")} onChange={(event) => setCoTeacherIds((ids) => event.target.checked ? [...ids, teacher.value] : ids.filter((id) => id !== teacher.value))} />{teacher.label}
             </label>)}</div>
           </div>
         </details>

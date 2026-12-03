@@ -284,6 +284,8 @@ export interface Subject {
   isActive: boolean;
   createdById?: string | null;
   deletedAt?: string | null;
+  canDeactivate?: boolean;
+  deactivationBlockedReason?: string;
 }
 
 export interface SubjectImportResult {
@@ -371,6 +373,7 @@ export interface SubjectTeacherAssignment {
   };
   subject: Pick<Subject, "id" | "code" | "name" | "vietnameseName"> & {
     description?: string;
+    isActive?: boolean;
   };
   schoolClass: Pick<SchoolClass, "id" | "code" | "name" | "academicYearId">;
 }
@@ -385,7 +388,7 @@ export interface TeacherAssignedClass {
   keyword?: string | null;
   studentCount: number;
   isHomeroomTeacher: boolean;
-  subjects: Array<Pick<Subject, "id" | "code" | "name" | "vietnameseName">>;
+  subjects: Array<Pick<Subject, "id" | "code" | "name" | "vietnameseName"> & Partial<Pick<Subject, "isActive">>>;
 }
 
 export interface TeacherManagedStudent {

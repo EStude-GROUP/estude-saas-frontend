@@ -1,5 +1,7 @@
 "use client";
 
+import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/ui/portal-link";
 import { BookOpenCheck, ChevronRight, LoaderCircle } from "lucide-react";
@@ -28,8 +30,9 @@ export function TeacherAssignedCoursesPanel({ preview = false }: { preview?: boo
 
   const courses = useMemo(() => [
     ...nativeCourses.flatMap((course) => {
-      const schoolClass=classes.find((row)=>row.id===course.primaryClassId);
-      const subject=schoolClass?.subjects.find((row)=>row.id===course.subjectId);
+      const assignedClass = classes.find((row) => row.id === course.primaryClassId);
+      const schoolClass = assignedClass ?? course.schoolClass;
+      const subject = course.subject ?? assignedClass?.subjects.find((row) => row.id === course.subjectId);
       return schoolClass && subject ? [{schoolClass:{...schoolClass,studentCount:course.activeStudentCount},subject,course}] : [];
     }),
     ...classes.flatMap((schoolClass) => schoolClass.subjects.filter((subject)=>!nativeCourses.some((course)=>course.primaryClassId===schoolClass.id&&course.subjectId===subject.id)).map((subject) => ({ schoolClass, subject,course:undefined }))),
@@ -55,6 +58,7 @@ export function TeacherAssignedCoursesPanel({ preview = false }: { preview?: boo
         <div className="flex items-start justify-between gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white"><BookOpenCheck className="size-5" /></span>
           <ChevronRight className="size-4 text-slate-400 transition group-hover:translate-x-1 group-hover:text-brand-600" /></div>
         <h3 className="mt-3 text-sm font-extrabold text-slate-900">{getVietnameseSubjectName(subject)}</h3>
+        <SubjectInactiveLabel subject={subject} />
         <p className="mt-1 text-xs font-semibold text-brand-600">{schoolClass.code} · {subject.code}</p>
         <p className="mt-2 text-xs text-slate-500">{schoolClass.name} · {schoolClass.studentCount} học sinh{course ? ` · ${course.term?.name ?? ""}` : ""}</p>
         <p className="mt-3 text-xs font-bold text-brand-700">Quản lý môn học →</p>

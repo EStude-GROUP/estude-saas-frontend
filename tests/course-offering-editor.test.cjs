@@ -141,3 +141,12 @@ test("archive blockers identify the remaining source and preserve the selected s
   assert.equal(ui.field("Trạng thái giảng dạy").props.value,"ARCHIVED");
   assert.equal(ui.saved.length,0);
 });
+
+test("an inactive subject preserves teacher history and disables new assignments while allowing archive", async (t) => {
+  const ui = await setup(t, { course: { status: "CLOSED", subject: { id: "math", isActive: false } } });
+  assert.equal(ui.field("Giáo viên chính").props.disabled, true);
+  assert.match(JSON.stringify(ui.renderer.toJSON()), /Không hoạt động/);
+  await ui.change("Trạng thái giảng dạy", "ARCHIVED");
+  await ui.submit();
+  assert.deepEqual(ui.writes[0].input, { revision: 7, status: "ARCHIVED" });
+});

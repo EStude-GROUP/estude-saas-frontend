@@ -1,5 +1,7 @@
 "use client";
 
+import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
+
 import { useEffect, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { gradebookService } from "@/lib/gradebook-api";
@@ -41,6 +43,7 @@ export function CourseOfferingDetails({ course, members, roster, subjectName, cl
   ];
 
   return <div className="space-y-5">
+    <SubjectInactiveLabel subject={course.subject} />
     <dl className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">{fields.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-800">{value}</dd></div>)}</dl>
     <section aria-label="Giáo viên"><h3 className="font-bold text-slate-900">Giáo viên</h3>
       {teachers.length ? <ul className="mt-2 space-y-2 text-sm">{teachers.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3"><span>{row.user?.fullName ?? row.teacherId}</span><span className="text-slate-500">{row.role === "PRIMARY_TEACHER" ? "Giáo viên chính" : "Đồng giảng"}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa phân công giáo viên.</p>}

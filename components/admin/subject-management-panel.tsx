@@ -11,10 +11,10 @@ import {
   LoaderCircle,
   Plus,
   Search,
-  Trash2,
   Upload,
   XCircle,
 } from "lucide-react";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import {
@@ -27,7 +27,7 @@ import {
   TableLoadingBarRow,
 } from "@/components/ui/data-table";
 import { DataTableFooter } from "@/components/ui/data-table-footer";
-import { CustomSelect, Input, FileInput, Checkbox } from "@/components/ui/form-control";
+import { CustomSelect, Input, FileInput } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
 import { useActionNotification } from "@/components/ui/action-notification";
 import { academicDataService } from "@/lib/assessment-api";
@@ -40,7 +40,7 @@ import { TableScrollArea } from "@/components/ui/table-scroll-area";
 const statusOptions = [
   { value: "", label: "Tất cả trạng thái" },
   { value: "ACTIVE", label: "Đang hoạt động" },
-  { value: "INACTIVE", label: "Ngừng hoạt động" },
+  { value: "INACTIVE", label: "Không hoạt động" },
 ];
 
 function errorMessage(error: unknown, fallback: string) {
@@ -60,13 +60,13 @@ export function SubjectManagementPanel() {
   const [error, setError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
-  const [deleteSubject, setDeleteSubject] = useState<Subject | null>(null);
+  const [statusSubject, setStatusSubject] = useState<Subject | null>(null);
+  const [statusError, setStatusError] = useState("");
   const [form, setForm] = useState({
     code: "",
     name: "",
     vietnameseName: "",
     description: "",
-    isActive: true,
   });
   const [saving, setSaving] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -114,7 +114,7 @@ export function SubjectManagementPanel() {
   }, [page, totalPages]);
   function openCreate() {
     setEditingSubject(null);
-    setForm({ code: "", name: "", vietnameseName: "", description: "", isActive: true });
+    setForm({ code: "", name: "", vietnameseName: "", description: "" });
     setIsModalOpen(true);
   }
   function openImport() {
@@ -129,7 +129,6 @@ export function SubjectManagementPanel() {
       name: subject.name,
       vietnameseName: getVietnameseSubjectName(subject),
       description: subject.description,
-      isActive: subject.isActive,
     });
     setIsModalOpen(true);
   }
@@ -152,20 +151,18 @@ export function SubjectManagementPanel() {
       setSaving(false);
     }
   }
-  async function handleDelete() {
-    if (!deleteSubject) return;
+  async function handleStatusChange() {
+    if (!statusSubject) return;
     setSaving(true);
-    setError("");
+    setStatusError("");
     try {
-      await academicDataService.deleteSubject(deleteSubject.id);
-      setDeleteSubject(null);
+      await academicDataService.updateSubject(statusSubject.id, { isActive: !statusSubject.isActive });
+      setStatusSubject(null);
       await loadSubjects();
-      notify("Đã ngừng sử dụng môn học", { key: "subject-deleted" });
+      notify(statusSubject.isActive ? "Đã tắt hoạt động môn học" : "Đã bật hoạt động môn học", { key: "subject-status-updated" });
     } catch (cause) {
-      setError(errorMessage(cause, "Không thể xóa môn học"));
-    } finally {
-      setSaving(false);
-    }
+      setStatusError(errorMessage(cause, "Không thể thay đổi trạng thái môn học"));
+    } finally { setSaving(false); }
   }
 
   async function handleDownloadImportTemplate() {
@@ -249,6 +246,7 @@ export function SubjectManagementPanel() {
           </div>}
  />
       </div>
+      <p className="shrink-0 px-1 py-2 text-xs text-slate-500">Môn học được giữ lại để tra cứu lịch sử. Chỉ được tắt khi tất cả học kỳ liên quan đã hoàn tất hoặc khóa.</p>
       <section className="mt-2 flex min-h-0 shrink flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
         {error ? (
           <p className="m-4 flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
@@ -306,11 +304,11 @@ export function SubjectManagementPanel() {
                         >
                           {subject.isActive
                             ? "Đang hoạt động"
-                            : "Ngừng hoạt động"}
+                            : "Không hoạt động"}
                         </span>
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-1">
+                        <div className="flex items-center justify-end gap-2">
                           <Button permission="subjects.update"
                             variant="ghost"
                             size="sm"
@@ -319,15 +317,14 @@ export function SubjectManagementPanel() {
                           >
                             <Edit3 className="size-4" />
                           </Button>
-                          <Button permission="subjects.delete"
-                            variant="ghost"
-                            size="sm"
-                            className="text-rose-600 hover:bg-rose-50"
-                            aria-label={`Xóa ${getVietnameseSubjectName(subject)}`}
-                            onClick={() => setDeleteSubject(subject)}
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
+                          <ToggleSwitch
+                            permission="subjects.update"
+                            checked={subject.isActive}
+                            disabled={saving || Boolean(subject.isActive && subject.canDeactivate === false)}
+                            title={subject.isActive && subject.canDeactivate === false ? subject.deactivationBlockedReason : undefined}
+                            aria-label={`${subject.isActive ? "Tắt" : "Bật"} hoạt động ${getVietnameseSubjectName(subject)}`}
+                            onCheckedChange={() => { setStatusError(""); setStatusSubject(subject); }}
+                          />
                         </div>
                       </TableCell>
                     </tr>
@@ -501,16 +498,6 @@ export function SubjectManagementPanel() {
               setForm({ ...form, description: event.target.value })
             }
           />
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <Checkbox
-              type="checkbox"
-              checked={form.isActive}
-              onChange={(event) =>
-                setForm({ ...form, isActive: event.target.checked })
-              }
-            />
-            Đang hoạt động
-          </label>
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
             {!editingSubject ? (
               <Button
@@ -554,18 +541,17 @@ export function SubjectManagementPanel() {
         </form>
       </Modal>
       <ConfirmationDialog
-        open={Boolean(deleteSubject)}
-        title="Xác nhận xóa mềm"
-        onClose={() => setDeleteSubject(null)}
-        onConfirm={() => void handleDelete()}
+        open={Boolean(statusSubject)}
+        title={statusSubject?.isActive ? "Tắt hoạt động môn học" : "Bật hoạt động môn học"}
+        onClose={() => { if (!saving) setStatusSubject(null); }}
+        onConfirm={() => void handleStatusChange()}
         loading={saving}
-        confirmVariant="danger"
-        confirmLabel="Xóa mềm"
+        confirmLabel={statusSubject?.isActive ? "Tắt hoạt động" : "Bật hoạt động"}
       >
-        <p>
-          Môn học <b>{deleteSubject?.name}</b> sẽ được ngừng sử dụng và không bị
-          xóa vật lý khỏi cơ sở dữ liệu.
-        </p>
+        <p>Môn học <b>{statusSubject ? getVietnameseSubjectName(statusSubject) : ""}</b> {statusSubject?.isActive
+          ? "sẽ không được dùng để thêm môn cho lớp hoặc phân công thêm giáo viên. Dữ liệu lịch sử vẫn được giữ và hiển thị nhãn Không hoạt động."
+          : "sẽ được phép dùng để thêm môn cho lớp và phân công giáo viên trở lại."}</p>
+        {statusError && <p role="alert" className="mt-3 text-sm text-rose-700">{statusError}</p>}
       </ConfirmationDialog>
     </div>
   );

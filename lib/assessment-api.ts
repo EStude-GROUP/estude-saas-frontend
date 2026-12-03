@@ -245,12 +245,6 @@ export const academicDataService = {
       { method: "PATCH", body: JSON.stringify(payload) },
     );
   },
-  deleteSubject(id: string): Promise<Record<string, never>> {
-    return authenticatedRequest<Record<string, never>>(
-      `/subjects/${encodeURIComponent(id)}`,
-      { method: "DELETE" },
-    );
-  },
   getGradeComponents(
     filters: { subjectId?: string; includeInactive?: boolean } = {},
   ): Promise<GradeComponent[]> {
