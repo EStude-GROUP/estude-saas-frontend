@@ -22,7 +22,10 @@ async function setup(t, component, { users = [], role = 'STUDENT', editId = '', 
     '@/lib/auth-api': { ApiError: class ApiError extends Error {}, authenticatedRequest: async (url, options) => {
       requests.push([url, options]);
       if (url.startsWith('/users?')) return { items: users, meta: { total: users.length, totalPages: 1 } };
-      if (detail && url === `/users/${encodeURIComponent(editId)}`) return detail;
+      if (detail && url === `/users/${encodeURIComponent(editId)}`) {
+        if (options?.method === 'PATCH') Object.assign(detail, JSON.parse(options.body));
+        return detail;
+      }
       throw new Error('Unexpected request');
     } },
     '@/components/ui/form-control': { Input, CustomSelect: () => null, FileInput: () => null },
@@ -84,3 +87,29 @@ test('a mismatched role or missing edit permission never opens a linked editor',
   const denied = await setup(t, 'user-management-panel', { editId: 'student', detail: sample('STUDENT'), allowed: false });
   assert.equal(denied.requests.some(([url]) => url === '/users/student'), false);
 });
+
+for (const role of ['STUDENT', 'TEACHER', 'PARENT']) {
+  test(`${role} profile loads, updates and clears its province/city`, async t => {
+    const detail = { ...sample(role), provinceCity: 'Gia Lai' };
+    const f = await setup(t, 'user-management-panel', { role, users: [detail], editId: detail.id, detail });
+    const province = () => f.view.root.findByProps({ 'aria-label': 'Tỉnh/Thành phố' });
+    const submit = async () => act(async () => {
+      await f.view.root.findByType('form').props.onSubmit({ preventDefault() {} });
+    });
+    const reopen = async () => act(async () => {
+      f.view.root.findAllByType('button').find(node => node.props['aria-label'] === `Chỉnh sửa thông tin ${detail.fullName}`).props.onClick({ stopPropagation() {} });
+    });
+    assert.equal(province().props.value, 'Gia Lai');
+    await act(async () => province().props.onChange({ target: { value: '  Thành phố Hồ Chí Minh  ' } }));
+    await submit();
+    const writes = () => f.requests.filter(([, options]) => options?.method === 'PATCH');
+    assert.equal(JSON.parse(writes()[0][1].body).provinceCity, 'Thành phố Hồ Chí Minh');
+    await reopen();
+    assert.equal(province().props.value, 'Thành phố Hồ Chí Minh');
+    await act(async () => province().props.onChange({ target: { value: '   ' } }));
+    await submit();
+    assert.equal(JSON.parse(writes()[1][1].body).provinceCity, null);
+    await reopen();
+    assert.equal(province().props.value, '');
+  });
+}

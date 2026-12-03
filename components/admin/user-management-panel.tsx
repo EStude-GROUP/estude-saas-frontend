@@ -159,6 +159,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const [email, setEmail] = useState("");
   const [gender, setGender] = useState("");
   const [birthday, setBirthday] = useState("");
+  const [provinceCity, setProvinceCity] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -221,6 +222,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
     setEmail(user.email ?? "");
     setGender(user.gender ?? "");
     setBirthday(user.birthday?.slice(0, 10) ?? "");
+    setProvinceCity(user.provinceCity ?? "");
     setEditError("");
   }, []);
 
@@ -279,6 +281,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
             email: email.trim().toLowerCase() || null,
             gender: gender || null,
             birthday: birthday || null,
+            provinceCity: provinceCity.trim() || null,
           }),
         },
       );
@@ -789,6 +792,16 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
               type="date"
               value={birthday}
               onChange={(event) => setBirthday(event.target.value)}
+            />
+            <Input
+              className="!rounded-lg"
+              containerClassName="sm:col-span-2"
+              label="Tỉnh/Thành phố"
+              maxLength={500}
+              autoComplete="address-level1"
+              value={provinceCity}
+              onChange={(event) => setProvinceCity(event.target.value)}
+              placeholder="Nhập tỉnh hoặc thành phố"
             />
           </div>
 
