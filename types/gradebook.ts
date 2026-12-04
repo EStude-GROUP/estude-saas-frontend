@@ -17,7 +17,6 @@ export interface GradePolicy {
   finalWeight?: number;
   resultMode?: "INTERNAL" | "LEGACY" | "DUAL" | null;
   assessmentMode: "NUMERIC" | "COMMENT";
-  annualPeriods: number;
   specialized: boolean;
 }
 export interface GradeScope {

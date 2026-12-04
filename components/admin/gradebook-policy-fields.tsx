@@ -4,18 +4,16 @@ import { CustomSelect, Input } from "@/components/ui/form-control";
 import type { GradePolicy } from "@/types/gradebook";
 
 export const defaultGradePolicy: GradePolicy = {
-  resultMode: "DUAL", assessmentMode: "NUMERIC", annualPeriods: 35, specialized: false,
+  resultMode: "DUAL", assessmentMode: "NUMERIC", specialized: false,
   regularColumns: 2, regularWeight: 1, midtermWeight: 2, finalWeight: 3,
 };
 
 export function gradePolicyValues(policy?: GradePolicy | null): GradePolicy {
-  const legacyCount = policy?.assessmentMode === "COMMENT" ? 2 :
-    ((policy?.annualPeriods ?? 35) <= 35 ? 2 : (policy?.annualPeriods ?? 35) <= 70 ? 3 : 4) + (policy?.specialized ? 1 : 0);
   return {
     ...defaultGradePolicy,
     assessmentMode: policy?.assessmentMode ?? "NUMERIC",
-    annualPeriods: policy?.annualPeriods ?? 35, specialized: policy?.specialized ?? false,
-    regularColumns: policy?.regularColumns || legacyCount,
+    specialized: policy?.specialized ?? false,
+    regularColumns: policy?.regularColumns || defaultGradePolicy.regularColumns,
     regularWeight: policy?.regularWeight ?? 1,
     midtermWeight: policy?.midtermWeight ?? 2,
     finalWeight: policy?.finalWeight ?? 3,

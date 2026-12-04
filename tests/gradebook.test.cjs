@@ -211,7 +211,6 @@ const teacherView = {
     id: "book",
     revision: 7,
     assessmentMode: "NUMERIC",
-    annualPeriods: 35,
     specialized: false,
   },
   requiredRegular: 2,

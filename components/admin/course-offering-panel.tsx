@@ -214,7 +214,7 @@ export function CourseOfferingPanel() {
   }, [createOpen, termId, classId, subjectId]);
   const chosenTeachers = createTeachers.filter((row) => row.teacherId);
   const teachersValid = new Set(chosenTeachers.map((row) => row.teacherId)).size === chosenTeachers.length && chosenTeachers.filter((row) => row.role === "PRIMARY_TEACHER").length <= 1;
-  const policyValid = validGradePolicy(createPolicy) && Number.isInteger(createPolicy.annualPeriods) && createPolicy.annualPeriods >= 35 && createPolicy.annualPeriods <= 1000;
+  const policyValid = validGradePolicy(createPolicy);
   const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && !alreadyAdded && teachersValid && policyValid;
   const defaultCreateTitle = [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ");
 

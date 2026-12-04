@@ -64,5 +64,6 @@ test('academic configuration supports custom weights and rejects invalid column 
  assert.equal(validGradePolicy({...defaultGradePolicy,regularColumns:7,regularWeight:0.5,midtermWeight:2.5,finalWeight:4}),true);
  for(const regularColumns of [0,-1,21,1.5]) assert.equal(validGradePolicy({...defaultGradePolicy,regularColumns}),false);
  for(const finalWeight of [0,-1,101,NaN]) assert.equal(validGradePolicy({...defaultGradePolicy,finalWeight}),false);
- assert.equal(gradePolicyValues({assessmentMode:'NUMERIC',annualPeriods:70,specialized:true}).regularColumns,4);
+ assert.equal(gradePolicyValues({assessmentMode:'NUMERIC',regularColumns:4,specialized:true}).regularColumns,4);
+ assert.equal(gradePolicyValues({assessmentMode:'NUMERIC',specialized:false}).regularColumns,2);
 });

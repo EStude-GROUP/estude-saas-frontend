@@ -269,7 +269,7 @@ export function StaffDashboardView() {
             label: "Lớp học",
             href: "/admin/classes",
           },
-          { icon: Clock3, label: "Số tiết giáo viên", href: "/admin/teacher-loads" },
+          { icon: Clock3, label: "Thống kê phân công", href: "/admin/teacher-loads" },
           { icon: History, label: "Nhật ký thao tác", href: "/admin/activity-log" },
         ]
       : []),

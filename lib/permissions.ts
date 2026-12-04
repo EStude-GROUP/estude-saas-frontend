@@ -37,7 +37,7 @@ export const MODULE_LINKS = [
   { href: "/admin/online-sessions", label: "Buổi học online", permission: "online_sessions.manage" },
   { href: "/admin/course-offerings", label: "Môn học theo lớp", permission: "course_offerings.read" },
   { href: "/admin/classes", label: "Lớp học", permission: "classes.read" },
-  { href: "/admin/teacher-loads", label: "Số tiết giáo viên", permission: "course_offerings.read" },
+  { href: "/admin/teacher-loads", label: "Thống kê phân công", permission: "course_offerings.read" },
   { href: "/admin/activity-log", label: "Nhật ký thao tác", permission: "system_settings.read" },
   {
     href: "/admin/settings/permissions",

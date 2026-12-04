@@ -62,7 +62,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
     if (!yearTerms.some((term) => term.id === termId)) setTermId(yearTerms.find((term) => term.status === "ACTIVE")?.id ?? yearTerms[0]?.id ?? "");
   }, [yearTerms, termId]);
 
-  const policyValid = validGradePolicy(policy) && Number.isInteger(policy.annualPeriods) && policy.annualPeriods >= 35 && policy.annualPeriods <= 1000;
+  const policyValid = validGradePolicy(policy);
 
   async function downloadTemplate() {
     setDownloading(true); setError("");
@@ -108,7 +108,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs leading-5">
           <li><b>CLASS_CODE</b>, <b>SUBJECT_CODE</b> (bắt buộc): mã lớp thuộc năm học đã chọn và mã môn học.</li>
           <li><b>PRIMARY_TEACHER</b>, <b>CO_TEACHERS</b>: tên tài khoản giáo viên chính và đồng giảng (cách nhau bằng dấu phẩy). Có thể để trống.</li>
-          <li><b>DISPLAY_NAME</b>, <b>ANNUAL_PERIODS</b>, <b>REGULAR_COLUMNS</b>: tùy chọn, để trống sẽ dùng tên tự động và cấu hình sổ điểm bên dưới.</li>
+          <li><b>DISPLAY_NAME</b>, <b>REGULAR_COLUMNS</b>: tùy chọn, để trống sẽ dùng tên tự động và cấu hình sổ điểm bên dưới.</li>
         </ul>
         <p className="mt-2 text-xs">Dòng lỗi được bỏ qua và báo lại; các dòng hợp lệ vẫn được tạo. Có thể import lại cùng tệp, dòng đã có sẽ được báo trùng.</p>
       </div>
@@ -127,7 +127,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
       <section className="border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm mặc định">
         <h3 className="font-bold text-slate-900">Cấu hình sổ điểm mặc định</h3>
         <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4"><GradebookPolicyFields policy={policy} onChange={setPolicy} disabled={busy} /></div>
-        <p className="mt-2 text-xs text-slate-500">Áp dụng cho mọi dòng; cột ANNUAL_PERIODS và REGULAR_COLUMNS trong tệp sẽ ghi đè cho từng dòng.</p>
+        <p className="mt-2 text-xs text-slate-500">Áp dụng cho mọi dòng; cột REGULAR_COLUMNS trong tệp sẽ ghi đè cho từng dòng.</p>
       </section>
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {result && <div role="status" className="rounded-xl border border-slate-200 p-4 text-sm">

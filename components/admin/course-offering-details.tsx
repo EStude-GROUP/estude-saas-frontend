@@ -54,7 +54,7 @@ export function CourseOfferingDetails({ course, members, roster, subjectName, cl
       {!loading && !error && (view?.book ? <dl className="mt-3 grid gap-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4 text-sm sm:grid-cols-2">
         <div><dt className="text-slate-500">Loại sổ điểm</dt><dd className="mt-1 font-semibold">{view.book.resultMode === "INTERNAL" ? "Kết quả nội bộ theo hoạt động" : "Kết quả học kỳ (TX/GK/CK)"}</dd></div>
         <div><dt className="text-slate-500">Hình thức đánh giá</dt><dd className="mt-1 font-semibold">{view.book.assessmentMode === "NUMERIC" ? "Điểm số" : "Đạt / Chưa đạt"}</dd></div>
-        {view.book.resultMode !== "INTERNAL" && <><div><dt className="text-slate-500">Số tiết môn học/năm</dt><dd className="mt-1 font-semibold">{view.book.annualPeriods}</dd></div><div><dt className="text-slate-500">Điểm cụm chuyên đề</dt><dd className="mt-1 font-semibold">{view.book.specialized ? "Có" : "Không"}</dd></div></>}
+        {view.book.resultMode !== "INTERNAL" && <><div><dt className="text-slate-500">Số cột thường kỳ</dt><dd className="mt-1 font-semibold">{view.book.regularColumns}</dd></div><div><dt className="text-slate-500">Điểm cụm chuyên đề</dt><dd className="mt-1 font-semibold">{view.book.specialized ? "Có" : "Không"}</dd></div></>}
       </dl> : <p className="mt-2 text-sm text-slate-500">Chưa tạo sổ điểm.</p>)}
     </section>
     <section className="border-t border-slate-100 pt-4" aria-label="Học sinh"><h3 className="font-bold text-slate-900">Học sinh ({students.length})</h3>

@@ -86,8 +86,7 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
   const editable = !saving && current.status !== "ARCHIVED";
   const assignmentsEditable = editable && current.subject?.isActive !== false;
   const openAllowed = current.term?.status === "ACTIVE" && current.readyForOpen;
-  const valid = validGradePolicy(policy) && Boolean(members) && !loading && editable && (status !== "OPEN" || Boolean(primaryId) && (current.status !== "DRAFT" || openAllowed)) &&
-    Number.isInteger(policy.annualPeriods) && policy.annualPeriods >= 35 && policy.annualPeriods <= 1000;
+  const valid = validGradePolicy(policy) && Boolean(members) && !loading && editable && (status !== "OPEN" || Boolean(primaryId) && (current.status !== "DRAFT" || openAllowed));
   const students = current.enrollmentMode === "CLASS_ROSTER" && current.status === "DRAFT"
     ? roster?.students.map((student) => ({ id: student.id, name: student.fullName, account: student.accountName })) ?? []
     : members?.enrollments.filter((row) => row.status === "ACTIVE").map((row) => ({ id: row.studentId, name: row.user?.fullName ?? row.studentId, account: row.user?.accountName })) ?? [];

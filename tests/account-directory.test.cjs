@@ -39,7 +39,7 @@ test('create-course selector can choose the 101st teacher from page two',async t
  const overrides={
   '@/components/ui/portal-link':{__esModule:true,default:simple('a')},'lucide-react':new Proxy({},{get:()=>()=>null}),
   './course-offering-editor':{CourseOfferingEditor:()=>null},'./course-offering-details':{CourseOfferingDetails:()=>null},
-  './gradebook-policy-fields':{defaultGradePolicy:{annualPeriods:35},validGradePolicy:()=>true,GradebookPolicyFields:()=>null},
+  './gradebook-policy-fields':{defaultGradePolicy:{regularColumns:2},validGradePolicy:()=>true,GradebookPolicyFields:()=>null},
   '@/components/ui/button':{Button:({children,...p})=>React.createElement('button',p,children)},
   '@/components/ui/modal':{Modal:({children,footer})=>React.createElement('section',null,children,footer)},
   '@/components/ui/form-control':{
