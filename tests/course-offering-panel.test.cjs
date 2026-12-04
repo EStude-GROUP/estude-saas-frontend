@@ -1,0 +1,118 @@
+require('./helpers/register-ui.cjs');
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+const React=require('react'),{create,act}=require('react-test-renderer');
+global.IS_REACT_ACT_ENVIRONMENT=true;
+const flush=async()=>{for(let i=0;i<6;i++) await new Promise(setImmediate);};
+function load(file,mocks){
+ const filename=path.resolve(file),mod=new Module(filename,module);
+ mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));
+ const original=mod.require.bind(mod);mod.require=id=>Object.hasOwn(mocks,id)?mocks[id]:original(id);
+ mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
+ return mod.exports;
+}
+function text(node){return typeof node==='string'?node:node&&typeof node==='object'?(Array.isArray(node)?node.map(text).join(''):(node.children??[]).map(text).join('')):'';}
+const course=(id,status,extra={})=>({id,status,displayName:'Toán - 10A1 - HK1',academicYearId:'year',termId:'term',primaryClassId:'class',subjectId:'subject',activeTeachers:[],activeStudentCount:0,...extra});
+
+async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows}={}){
+ const replaced=[],pages=[],cancels=[],bulks=[];
+ const previousWindow=global.window;
+ global.window={location:{search,pathname:'/admin/course-offerings'},history:{state:null,replaceState:(_s,_t,url)=>replaced.push(url)}};
+ let confirm=null;
+ const simple=tag=>function Fixture({children}){return React.createElement(tag,null,children);};
+ const mocks={
+  '@/components/ui/responsive-filter-toolbar':{defineToolbarFilter:f=>f,ResponsiveFilterToolbar:({search,filters,actions})=>React.createElement('div',null,search,filters.map(f=>React.createElement('div',{key:f.id,'data-filter':f.id},f.render(f.value,f.onChange,{inPopup:false,setValue(){},values:{}}))),actions)},
+  '@/components/ui/subject-inactive-label':{SubjectInactiveLabel:()=>null},
+  '@/components/ui/portal-link':{__esModule:true,default:simple('a')},'lucide-react':new Proxy({},{get:()=>()=>null}),
+  './course-offering-editor':{CourseOfferingEditor:()=>null},'./course-offering-details':{CourseOfferingDetails:()=>null},
+  './course-offering-import':{CourseOfferingImportModal:({open})=>open?React.createElement('section',{'aria-label':'import'}):null},
+  './gradebook-policy-fields':{defaultGradePolicy:{annualPeriods:35},validGradePolicy:()=>true,GradebookPolicyFields:()=>null},
+  '@/components/ui/button':{Button:({children,permission,variant,size,...p})=>{void permission;void variant;void size;return React.createElement('button',p,children);}},
+  '@/components/ui/modal':{Modal:({open,children,footer})=>open?React.createElement('section',null,children,footer):null},
+  '@/components/ui/confirmation-dialog':{ConfirmationDialog:({open,children,onConfirm})=>{if(open)confirm=onConfirm;return open?React.createElement('dialog',null,children):null;}},
+  '@/components/ui/debounced-search-input':{DebouncedSearchInput:({onSearch})=>React.createElement('input',{'aria-label':'search',onChange:e=>onSearch(e.target.value)})},
+  '@/components/ui/form-control':{
+   CustomSelect:({label,ariaLabel,options,onValueChange,value})=>React.createElement('select',{'aria-label':label??ariaLabel,value,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),
+   Input:({label,icon,...p})=>{void icon;return React.createElement('input',{'aria-label':label,...p});},
+   Textarea:({label,...p})=>React.createElement('textarea',{'aria-label':label,...p}),
+   Checkbox:p=>React.createElement('input',{type:'checkbox',...p}),
+  },
+  './course-offering-copy':{CourseOfferingCopyModal:({open})=>open?React.createElement('section',{'aria-label':'copy'}):null},
+  '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,k==='TableEmptyRow'?({message})=>React.createElement('p',null,message):simple('div')])),
+  '@/components/ui/table-scroll-area':{TableScrollArea:simple('div')},
+  '@/components/ui/data-table-footer':{DataTableFooter:({totalItems})=>React.createElement('footer',null,`total:${totalItems}`)},
+  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',name:'2026–2027',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
+  '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':{loadAccountDirectory:async()=>[{id:'teacher',fullName:'Cô Lan'}]},
+  '@/lib/course-offering-api':{courseOfferingApi:{
+   page:async(filter,offset,limit)=>{pages.push({filter,offset,limit});return{items:rows,total,offset,limit};},
+   readiness:async()=>({dbPrepared:true}),members:async()=>({teachers:[],enrollments:[]}),
+   cancelDraft:async(id,reason)=>{cancels.push({id,reason});},
+   listAll:async()=>allRows??rows,
+   bulkStatus:async(action,ids)=>{bulks.push({action,ids});return{changedCount:ids.length-1,skippedCount:0,errors:[{courseId:ids[0],name:'Môn lỗi',message:'Cần phân công giáo viên chính'}]};},
+  },maxBulkCourses:2},
+ };
+ const {CourseOfferingPanel}=load('components/admin/course-offering-panel.tsx',mocks);
+ let ui;await act(async()=>{ui=create(React.createElement(CourseOfferingPanel));await flush();});
+ t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow;});
+ const select=label=>ui.root.findByProps({'aria-label':label});
+ const change=async(node,value)=>act(async()=>{node.props.onChange({target:{value}});await flush();});
+ return{ui,pages,cancels,bulks,replaced,select,change,confirm:()=>confirm,click:async node=>act(async()=>{node.props.onClick();await flush();})};
+}
+
+test('lists courses from the server page with URL filters and sends every filter to the API',async t=>{
+ const {ui,pages,replaced,select,change}=await setup(t,{search:'?academicYearId=year&classId=class&status=OPEN',total:345});
+ assert.equal(pages.length,1,'the list must wait for URL filters before the first request');
+ assert.deepEqual({year:pages[0].filter.academicYearId,cls:pages[0].filter.classId,status:pages[0].filter.status},{year:'year',cls:'class',status:'OPEN'});
+ assert.match(text(ui.toJSON()),/total:345/);
+ await change(select('Lọc theo khối'),'g11');
+ await change(select('Lọc theo môn học'),'subject');
+ await change(select('Lọc theo giáo viên'),'teacher');
+ await change(select('Lọc theo phân công'),'NO_PRIMARY');
+ await change(select('Lọc theo trạng thái'),'CANCELLED');
+ await change(ui.root.findByProps({'aria-label':'search'}),'lan');
+ const last=pages.at(-1).filter;
+ assert.equal(last.gradeLevelId,'g11');
+ assert.deepEqual({s:last.subjectId,t:last.teacherId,np:last.noPrimaryTeacher,c:last.cancelled,st:last.status,q:last.search},{s:'subject',t:'teacher',np:true,c:true,st:'',q:'lan'});
+ assert.equal(pages.at(-1).offset,0);
+ assert.ok(replaced.at(-1).startsWith('/admin/course-offerings?academicYearId=year'));
+});
+
+test('a draft can be cancelled with a reason and the list reloads; open courses cannot',async t=>{
+ const {ui,pages,cancels,click,confirm}=await setup(t,{rows:[course('d','DRAFT'),course('o','OPEN')]});
+ const cancelButtons=ui.root.findAll(n=>n.type==='button'&&typeof n.props['aria-label']==='string'&&n.props['aria-label'].startsWith('Hủy bản nháp'));
+ assert.equal(cancelButtons.length,1);
+ await click(cancelButtons[0]);
+ const reason=ui.root.findByProps({'aria-label':'Lý do (không bắt buộc)'});
+ await act(async()=>{reason.props.onChange({target:{value:'  Tạo nhầm '}});await flush();});
+ const before=pages.length;
+ await act(async()=>{confirm()();await flush();});
+ assert.deepEqual(cancels,[{id:'d',reason:'Tạo nhầm'}]);
+ assert.ok(pages.length>before,'list must reload after cancelling');
+ assert.match(text(ui.toJSON()),/Đã hủy môn học bản nháp/);
+});
+
+test('cancelled drafts are labelled as cancelled and import opens from the toolbar',async t=>{
+ const {ui,click}=await setup(t,{rows:[course('x','ARCHIVED',{cancelled:true})]});
+ assert.match(text(ui.toJSON()),/Đã hủy/);
+ await click(ui.root.findAll(n=>n.type==='button'&&n.children.includes('Import Excel'))[0]);
+ assert.ok(ui.root.findByProps({'aria-label':'import'}));
+});
+
+test('selecting all matching courses opens the drafts in batches and reports the ones that failed',async t=>{
+ const all=[course('d1','DRAFT'),course('d2','DRAFT'),course('d3','DRAFT'),course('o','OPEN'),course('z','CLOSED')];
+ const {ui,bulks,select,click,confirm}=await setup(t,{rows:[all[0],all[4]],total:5,allRows:all});
+ assert.equal(select('Chọn tất cả môn trên trang này').props.checked,false);
+ await act(async()=>{select('Chọn tất cả môn trên trang này').props.onChange();await flush();});
+ assert.match(text(ui.toJSON()),/Đã chọn 1 môn/,'closed courses cannot be selected');
+ const named=label=>ui.root.findAll(n=>n.type==='button'&&text({children:n.children}).includes(label))[0];
+ await click(named('Chọn tất cả theo bộ lọc'));
+ assert.match(text(ui.toJSON()),/Đã chọn 4 môn/);
+ await click(named('Bắt đầu giảng dạy (3)'));
+ assert.equal(bulks.length,0,'nothing changes before confirming');
+ await act(async()=>{confirm()();await flush();});
+ assert.deepEqual(bulks,[{action:'open',ids:['d1','d2']},{action:'open',ids:['d3']}]);
+ assert.match(text(ui.toJSON()),/Đã bắt đầu giảng dạy 1 môn học/);
+ assert.match(text(ui.toJSON()),/Cần phân công giáo viên chính/);
+ assert.doesNotMatch(text(ui.toJSON()),/Đã chọn/);
+});

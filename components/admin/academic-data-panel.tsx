@@ -7,7 +7,7 @@ import {
   useRef,
   type FormEvent,
 } from "react";
-import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardCheck, Edit3, GraduationCap, LoaderCircle, LockKeyhole, Play, Plus, RefreshCw, School, Trash2, Users } from "lucide-react";
+import { ArrowRight, ArrowUpCircle, BookOpen, CalendarDays, CheckCircle2, ChevronRight, CircleAlert, ClipboardCheck, Edit3, GraduationCap, LoaderCircle, LockKeyhole, Play, Plus, RefreshCw, School, Trash2, Users } from "lucide-react";
 import { usePermissions } from "@/context/permissions-context";
 import { useRouter } from "@/lib/portal-navigation";
 import { courseOfferingApi, type CourseOffering } from "@/lib/course-offering-api";
@@ -25,6 +25,7 @@ import type {
   SchoolClass,
 } from "@/types/assessment";
 import { DateInput } from "@/components/ui/date-range-picker";
+import { YearPromotionModal } from "./year-promotion-modal";
 
 type YearStatus = "UPCOMING" | "ACTIVE" | "COMPLETED";
 type TermStatus = "UPCOMING" | "ACTIVE" | "COMPLETED" | "LOCKED";
@@ -90,6 +91,7 @@ export function AcademicDataPanel() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [promotionOpen, setPromotionOpen] = useState(false);
   const [closure, setClosure] = useState<{ loading: boolean; canProceed: boolean; issues: Array<{ message: string; count: number; sources: Array<{ id: string; title: string; type: string }> }> } | null>(null);
 
   useEffect(() => {
@@ -109,7 +111,7 @@ export function AcademicDataPanel() {
     setOverviewError("");
     const optional = Promise.allSettled([
       canReadClasses ? academicDataService.getClasses(undefined, true) : Promise.resolve(null),
-      canReadCourses ? courseOfferingApi.list() : Promise.resolve(null),
+      canReadCourses ? courseOfferingApi.listAll({}) : Promise.resolve(null),
     ]);
     try {
       const [loadedYears, loadedTerms] = await Promise.all([
@@ -129,12 +131,8 @@ export function AcademicDataPanel() {
     const [classResult, courseResult] = await optional;
     if (sequence !== requestSequence.current) return;
     setClasses(classResult.status === "fulfilled" ? classResult.value : null);
-    // The current list endpoint returns at most 200 rows. Avoid presenting a
-    // truncated response as complete year/term statistics.
-    const completeCourses = courseResult.status === "fulfilled" && (!courseResult.value || courseResult.value.length < 200);
-    setCourses(completeCourses && courseResult.status === "fulfilled" ? courseResult.value : null);
+    setCourses(courseResult.status === "fulfilled" ? courseResult.value : null);
     if (classResult.status === "rejected" || courseResult.status === "rejected") setOverviewError("Chưa tải được đầy đủ số liệu. Bạn vẫn có thể quản lý năm học và học kỳ.");
-    else if (!completeCourses) setOverviewError("Danh sách lớp môn học vượt giới hạn tổng hợp. Mở Môn học theo lớp để xem chi tiết.");
     setOverviewLoading(false);
   }, [canReadClasses, canReadCourses]);
 
@@ -152,7 +150,7 @@ export function AcademicDataPanel() {
 
   const selectedYear = years.find((year) => year.id === selectedYearId);
   const yearTerms = termsForYear(terms, selectedYearId);
-  const yearCourses = courses?.filter((course) => course.academicYearId === selectedYearId) ?? [];
+  const yearCourses = courses?.filter((course) => course.academicYearId === selectedYearId && !course.cancelled) ?? [];
   const summary = courses ? courseSummary(yearCourses) : null;
   const lockedTerms = yearTerms.filter((term) => term.status === "LOCKED").length;
   const yearClasses = classes?.filter((item) => item.academicYearId === selectedYearId && !item.deletedAt);
@@ -249,7 +247,7 @@ export function AcademicDataPanel() {
         <div className="min-w-0 space-y-3">
           {selectedYear ? <>
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-              <div className="flex flex-wrap items-start justify-between gap-3 p-3 sm:p-4"><div><div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-extrabold tracking-tight text-slate-900">{selectedYear.name}</h2><Badge label={yearStatusLabels[selectedYear.status]} status={selectedYear.status} /></div><p className="mt-2 text-sm text-slate-500">{displayDate(selectedYear.startsAt)} – {displayDate(selectedYear.endsAt, selectedYear.dateBoundaryMode === "EXCLUSIVE")}</p></div><div className="flex gap-2"><Button variant="outline" size="sm" disabled={saving || overviewLoading} aria-label="Làm mới dữ liệu học vụ" title="Làm mới" onClick={() => void load()}><RefreshCw className={`size-4 ${overviewLoading ? "animate-spin" : ""}`} /></Button><Button permission="academic.create" size="sm" onClick={addYear}><Plus className="size-4" />Năm học mới</Button></div></div>
+              <div className="flex flex-wrap items-start justify-between gap-3 p-3 sm:p-4"><div><div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-extrabold tracking-tight text-slate-900">{selectedYear.name}</h2><Badge label={yearStatusLabels[selectedYear.status]} status={selectedYear.status} /></div><p className="mt-2 text-sm text-slate-500">{displayDate(selectedYear.startsAt)} – {displayDate(selectedYear.endsAt, selectedYear.dateBoundaryMode === "EXCLUSIVE")}</p></div><div className="flex gap-2"><Button variant="outline" size="sm" disabled={saving || overviewLoading} aria-label="Làm mới dữ liệu học vụ" title="Làm mới" onClick={() => void load()}><RefreshCw className={`size-4 ${overviewLoading ? "animate-spin" : ""}`} /></Button><Button permission="classes.assign" variant="secondary" size="sm" onClick={() => setPromotionOpen(true)}><ArrowUpCircle className="size-4" />Lên lớp</Button><Button permission="academic.create" size="sm" onClick={addYear}><Plus className="size-4" />Năm học mới</Button></div></div>
               {overviewLoading && <LoadingBar label="Đang tải số liệu học vụ" />}
               <div className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 lg:grid-cols-4">
                 <Metric icon={School} label="Lớp học" value={overviewLoading ? null : yearClasses?.length ?? null} />
@@ -281,6 +279,7 @@ export function AcademicDataPanel() {
           </> : !loading && <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center"><CalendarDays className="mx-auto mb-3 size-8 text-slate-300" /><p className="text-sm text-slate-500">Chọn hoặc thêm năm học để quản lý học kỳ.</p></div>}
         </div>
       </div>
+      {promotionOpen && selectedYear && <YearPromotionModal year={selectedYear} onClose={() => { setPromotionOpen(false); void load(); }} />}
       {transition && <TermTransitionDialog transition={transition} onClose={() => setTransition(null)} onViewCourses={() => { goToCourses(transition.term, transition.target === "COMPLETED" ? "OPEN" : undefined); }} onSaved={async () => { setSuccess(`Đã ${transition.target === "ACTIVE" ? "bắt đầu" : transition.target === "COMPLETED" ? "kết thúc" : "khóa"} ${transition.term.name.toLowerCase()} · ${selectedYear?.name}.`); setTransition(null); await load(); }} />}
       <Modal
         open={yearModalOpen}

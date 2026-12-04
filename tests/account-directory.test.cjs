@@ -32,7 +32,7 @@ test('account directory includes all 1051 students with bounded concurrency and 
  await assert.rejects(failing.loadAccountDirectory('STUDENT'),/Page unavailable/);
 });
 test('create-course selector can choose the 101st teacher from page two',async t=>{
- const previousWindow=global.window;global.window={location:{search:''}};
+ const previousWindow=global.window;global.window={location:{search:'',pathname:'/admin/course-offerings'},history:{state:null,replaceState(){}}};
  const users=Array.from({length:101},(_,i)=>({id:'t'+i,fullName:'Teacher '+i}));
  const api=directory(users);
  const simple=tag=>function Fixture({children}) { return React.createElement(tag,null,children); };
@@ -45,13 +45,19 @@ test('create-course selector can choose the 101st teacher from page two',async t
   '@/components/ui/form-control':{
    CustomSelect:({label,options,onValueChange,...p})=>React.createElement('select',{'aria-label':label,value:p.value,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),
    Input:({label,icon,...p})=>{void icon;return React.createElement('input',{'aria-label':label,...p})},
+   Textarea:({label,...p})=>React.createElement('textarea',{'aria-label':label,...p}),
+   Checkbox:p=>React.createElement('input',{type:'checkbox',...p}),
   },
+  '@/components/ui/confirmation-dialog':{ConfirmationDialog:()=>null},
+  '@/components/ui/debounced-search-input':{DebouncedSearchInput:()=>null},
+  './course-offering-import':{CourseOfferingImportModal:()=>null},
+  './course-offering-copy':{CourseOfferingCopyModal:()=>null},
   '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,simple('div')])),
   '@/components/ui/data-table-footer':{DataTableFooter:()=>null},
   '@/lib/search-keyword':{matchesSearchKeyword:()=>true,normalizeSearchKeyword:()=>''},
-  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',isActive:true}],getSubjects:async()=>[{id:'subject',isActive:true}]}},
+  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',isActive:true}],getSubjects:async()=>[{id:'subject',isActive:true}],getGradeLevels:async()=>[]}},
   '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':api,
-  '@/lib/course-offering-api':{courseOfferingApi:{list:async()=>[],readiness:async()=>({dbPrepared:true})}},
+  '@/lib/course-offering-api':{courseOfferingApi:{page:async()=>({items:[],total:0,offset:0,limit:20}),readiness:async()=>({dbPrepared:true})}},
  };
  const {CourseOfferingPanel}=load('components/admin/course-offering-panel.tsx',overrides);
  let ui;

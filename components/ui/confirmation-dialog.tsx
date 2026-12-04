@@ -15,6 +15,8 @@ export interface ConfirmationDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   confirmVariant?: ButtonProps["variant"];
+  /** Raise the dialog above another open modal. */
+  layerClassName?: string;
 }
 
 export function ConfirmationDialog({
@@ -27,6 +29,7 @@ export function ConfirmationDialog({
   confirmLabel = "Xác nhận",
   cancelLabel = "Hủy",
   confirmVariant = "primary",
+  layerClassName,
 }: ConfirmationDialogProps) {
   function handleClose() {
     if (!loading) onClose();
@@ -37,6 +40,7 @@ export function ConfirmationDialog({
       open={open}
       title={title}
       width="max-w-lg"
+      layerClassName={layerClassName}
       titleClassName="!text-base !font-semibold !text-brand-700 uppercase tracking-wide"
       bodyClassName="px-6 py-6"
       footerClassName="gap-3 px-6 py-4"

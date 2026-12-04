@@ -33,10 +33,15 @@ import type {
   ExamAnswer,
   ExamAnswerFile,
   AcademicYear,
+  PromotionPlan,
+  PromotionResult,
+  YearPromotion,
   ClassRoster,
   AvailableStudentsPage,
   GradeComponent,
   SchoolClass,
+  GradeLevel,
+  ClassTransferResult,
   Question,
   QuestionFilters,
   QuestionInput,
@@ -150,6 +155,18 @@ export const academicDataService = {
       ? `?subjectId=${encodeURIComponent(subjectId)}`
       : "";
     return authenticatedRequest<Topic[]>(`/topics${query}`);
+  },
+  getYearPromotions(): Promise<YearPromotion[]> {
+    return authenticatedRequest<YearPromotion[]>("/year-promotions");
+  },
+  previewYearPromotion(plan: Partial<PromotionPlan> & { sourceYearId: string }): Promise<PromotionResult> {
+    return authenticatedRequest<PromotionResult>("/year-promotions/preview", { method: "POST", body: JSON.stringify(plan) });
+  },
+  scheduleYearPromotion(payload: PromotionPlan & { runAt: string }): Promise<YearPromotion> {
+    return authenticatedRequest<YearPromotion>("/year-promotions", { method: "POST", body: JSON.stringify(payload) });
+  },
+  cancelYearPromotion(id: string): Promise<{ cancelled: boolean }> {
+    return authenticatedRequest<{ cancelled: boolean }>(`/year-promotions/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
   createAcademicYear(
     payload: Pick<AcademicYear, "name" | "startsAt" | "endsAt" | "status"> & { terms: Array<{ startsAt: string; endsAt: string }> },
@@ -305,8 +322,20 @@ export const academicDataService = {
       body: JSON.stringify({ subjectId }),
     });
   },
+  getGradeLevels(): Promise<GradeLevel[]> {
+    return authenticatedRequest<GradeLevel[]>("/grade-levels");
+  },
+  createGradeLevel(payload: Pick<GradeLevel, "name" | "sortOrder">): Promise<GradeLevel> {
+    return authenticatedRequest<GradeLevel>("/grade-levels", { method: "POST", body: JSON.stringify(payload) });
+  },
+  updateGradeLevel(id: string, payload: Pick<GradeLevel, "name" | "sortOrder">): Promise<GradeLevel> {
+    return authenticatedRequest<GradeLevel>(`/grade-levels/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
+  },
+  deleteGradeLevel(id: string): Promise<GradeLevel> {
+    return authenticatedRequest<GradeLevel>(`/grade-levels/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
   createClass(
-    payload: Pick<SchoolClass, "academicYearId" | "code" | "name" | "isActive">,
+    payload: Pick<SchoolClass, "academicYearId" | "code" | "name" | "gradeLevelId" | "isActive">,
   ): Promise<SchoolClass> {
     return authenticatedRequest<SchoolClass>("/classes", {
       method: "POST",
@@ -316,7 +345,7 @@ export const academicDataService = {
   updateClass(
     id: string,
     payload: Partial<
-      Pick<SchoolClass, "academicYearId" | "code" | "name" | "isActive">
+      Pick<SchoolClass, "academicYearId" | "code" | "name" | "gradeLevelId" | "isActive">
     >,
   ): Promise<SchoolClass> {
     return authenticatedRequest<SchoolClass>(
@@ -355,6 +384,26 @@ export const academicDataService = {
     return authenticatedRequest<Record<string, unknown>>(
       `/classes/${encodeURIComponent(classId)}/students`,
       { method: "POST", body: JSON.stringify({ userId }) },
+    );
+  },
+  /** Adds every student or none; the error names whoever blocked the batch. */
+  assignClassStudents(
+    classId: string,
+    studentIds: string[],
+  ): Promise<{ addedCount: number; alreadyInClassCount: number }> {
+    return authenticatedRequest<{ addedCount: number; alreadyInClassCount: number }>(
+      `/classes/${encodeURIComponent(classId)}/students/bulk`,
+      { method: "POST", body: JSON.stringify({ studentIds }) },
+    );
+  },
+  transferClassStudent(
+    classId: string,
+    studentId: string,
+    payload: { targetClassId: string; reason: string; dryRun?: boolean },
+  ): Promise<ClassTransferResult> {
+    return authenticatedRequest<ClassTransferResult>(
+      `/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}/transfer`,
+      { method: "POST", body: JSON.stringify(payload) },
     );
   },
   removeClassStudent(

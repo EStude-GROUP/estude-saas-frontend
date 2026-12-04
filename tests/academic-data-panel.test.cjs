@@ -17,7 +17,7 @@ async function setup(t,options={}){
   if(id==='lucide-react')return new Proxy({},{get:()=>()=>React.createElement('svg')});
   if(id==='@/context/permissions-context')return{usePermissions:()=>({can:key=>!options.denied?.includes(key)})};
   if(id==='@/lib/portal-navigation')return{useRouter:()=>({push:url=>pushes.push(url)})};
-  if(id==='@/lib/course-offering-api')return{courseOfferingApi:{list:async()=>{if(options.statsFail)throw Error('offline');return[{id:'c',academicYearId:'now',termId:'a',primaryClassId:'class',status:'OPEN',activeStudentCount:30,activeTeachers:[{teacherId:'teacher'}]}]}}};
+  if(id==='@/lib/course-offering-api')return{courseOfferingApi:{listAll:async()=>{if(options.statsFail)throw Error('offline');return[{id:'c',academicYearId:'now',termId:'a',primaryClassId:'class',status:'OPEN',activeStudentCount:30,activeTeachers:[{teacherId:'teacher'}]}]}}};
   if(id==='@/lib/assessment-api')return{academicDataService:{
    getAcademicYears:async()=>structuredClone(years),getTerms:async()=>structuredClone(terms),getClasses:async()=>[{id:'class',academicYearId:'now'}],
    termClosureChecklist:async(id,target)=>{checks.push({id,target});return options.check?options.check():{canProceed:true,issues:[]}},
@@ -27,6 +27,7 @@ async function setup(t,options={}){
   if(id==='@/components/ui/modal')return{Modal:({open,title,children,footer,onClose})=>open?React.createElement('section',{role:'dialog','aria-label':title},children,footer,React.createElement('button',{'aria-label':'Đóng',onClick:onClose})):null};
   if(id==='@/components/ui/confirmation-dialog')return{ConfirmationDialog:()=>null};
   if(id==='@/components/ui/form-control')return{Input:({label,...props})=>React.createElement('input',{'aria-label':label,...props}),Select:({label,children,...props})=>React.createElement('select',{'aria-label':label,...props},children)};
+  if(id==='./year-promotion-modal')return{YearPromotionModal:()=>null};
   if(id==='@/components/ui/date-range-picker')return{DateInput:({label,...props})=>React.createElement('input',{'aria-label':label,...props})};
   return original(id);
  };

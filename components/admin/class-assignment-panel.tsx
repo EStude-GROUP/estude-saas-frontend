@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LoaderCircle, Plus, Search, Trash2, XCircle } from "lucide-react";
+import { ArrowRightLeft, LoaderCircle, Plus, Search, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CustomSelect, Input, type CustomSelectOption, Checkbox } from "@/components/ui/form-control";
+import { CustomSelect, Input, type CustomSelectOption, Checkbox, Textarea } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
@@ -19,7 +20,7 @@ import { useActionNotification } from "@/components/ui/action-notification";
 import { academicDataService } from "@/lib/assessment-api";
 import { ApiError, authenticatedRequest } from "@/lib/auth-api";
 import { normalizeSearchKeyword } from "@/lib/search-keyword";
-import type { ClassRoster } from "@/types/assessment";
+import type { ClassRoster, ClassTransferResult, SchoolClass, TransferSubject } from "@/types/assessment";
 import type { UsersPage } from "@/types/users";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 
@@ -30,13 +31,14 @@ function getErrorMessage(error: unknown, fallback: string) {
   return error.details.length > 0 ? error.details.join(" · ") : error.message;
 }
 
-function shuffled<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [result[index], result[randomIndex]] = [result[randomIndex], result[index]];
-  }
-  return result;
+function TransferList({ title, items, className }: { title: string; items: TransferSubject[]; className: string }) {
+  if (!items.length) return null;
+  return <div className={`rounded-xl border p-3 text-xs ${className}`}>
+    <p className="font-bold">{title} ({items.length})</p>
+    <ul className="mt-1 max-h-36 space-y-0.5 overflow-y-auto">
+      {items.map((item) => <li key={`${item.subjectName}-${item.termName}`}>{item.subjectName} · {item.termName}: {item.marks} đầu điểm{item.reason ? ` — ${item.reason}` : ""}</li>)}
+    </ul>
+  </div>;
 }
 
 export function ClassStudentAssignmentContent({ classId }: { classId: string }) {
@@ -57,6 +59,18 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
   const [isAvailableLoading, setIsAvailableLoading] = useState(false);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
+  const [pickerError, setPickerError] = useState("");
+  const [removeTarget, setRemoveTarget] = useState<ClassRoster["students"][number] | null>(null);
+  const [transferTarget, setTransferTarget] = useState<ClassRoster["students"][number] | null>(null);
+  const [transferClasses, setTransferClasses] = useState<SchoolClass[] | null>(null);
+  const [transferClassId, setTransferClassId] = useState("");
+  const [transferReason, setTransferReason] = useState("");
+  const [transferError, setTransferError] = useState("");
+  const [transferPreview, setTransferPreview] = useState<ClassTransferResult | null>(null);
+  const [transferDone, setTransferDone] = useState<ClassTransferResult | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const transferRequestId = useRef(0);
+  const previewRequestId = useRef(0);
   const availableRequestId = useRef(0);
   const teacherRequestId = useRef(0);
   const studentSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -71,12 +85,12 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
         search,
       });
       if (requestId !== availableRequestId.current) return;
-      setAvailableStudents(shuffled(result.items));
+      setAvailableStudents(result.items);
       setAvailableStudentTotal(result.total);
       setAvailableStudentOffset(result.offset);
     } catch (cause) {
       if (requestId === availableRequestId.current) {
-        setError(getErrorMessage(cause, "Không thể tải danh sách học sinh chưa có lớp"));
+        setPickerError(getErrorMessage(cause, "Không thể tải danh sách học sinh chưa có lớp"));
       }
     } finally {
       if (requestId === availableRequestId.current) setIsAvailableLoading(false);
@@ -139,6 +153,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
   function openStudentPicker() {
     if (studentSearchTimerRef.current) clearTimeout(studentSearchTimerRef.current);
     setSelectedStudentIds([]);
+    setPickerError("");
     setStudentSearch("");
     setAvailableStudents([]);
     setAvailableStudentTotal(0);
@@ -178,33 +193,90 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
   async function assignSelectedStudents() {
     if (selectedStudentIds.length === 0) return;
     setSaving("students");
-    setError("");
+    setPickerError("");
     try {
-      for (const studentId of selectedStudentIds) {
-        await academicDataService.assignClassStudent(classId, studentId);
-      }
-      const assignedCount = selectedStudentIds.length;
+      // One all-or-nothing request: a failure adds nobody and names the blocked students.
+      const result = await academicDataService.assignClassStudents(classId, selectedStudentIds);
       setSelectedStudentIds([]);
       setIsStudentPickerOpen(false);
       await loadRoster();
-      notify(`Đã thêm ${assignedCount} học sinh vào lớp`, { key: "class-students-assigned" });
+      const already = result.alreadyInClassCount ? ` (${result.alreadyInClassCount} học sinh đã có trong lớp)` : "";
+      notify(`Đã thêm ${result.addedCount} học sinh vào lớp${already}`, { key: "class-students-assigned" });
     } catch (cause) {
-      setError(getErrorMessage(cause, "Không thể thêm học sinh vào lớp"));
-      await Promise.all([loadRoster(), loadAvailableStudents(0, studentSearch)]);
+      setPickerError(getErrorMessage(cause, "Không thể thêm học sinh vào lớp. Chưa có học sinh nào được thêm."));
+      await loadAvailableStudents(availableStudentOffset, studentSearch);
     } finally {
       setSaving("");
     }
   }
 
-  async function removeStudent(studentId: string) {
+  async function removeStudent() {
+    if (!removeTarget) return;
+    const studentId = removeTarget.id;
     setSaving(`student-${studentId}`);
     setError("");
     try {
       await academicDataService.removeClassStudent(classId, studentId);
+      setRemoveTarget(null);
       await loadRoster();
       notify("Đã xóa học sinh khỏi lớp", { key: "class-student-removed" });
     } catch (cause) {
+      setRemoveTarget(null);
       setError(getErrorMessage(cause, "Không thể xóa học sinh khỏi lớp"));
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function openTransfer(student: ClassRoster["students"][number]) {
+    const requestId = ++transferRequestId.current;
+    setTransferTarget(student); setTransferClasses(null); setTransferClassId(""); setTransferReason(""); setTransferError("");
+    setTransferPreview(null); setTransferDone(null); setIsPreviewing(false); previewRequestId.current++;
+    try {
+      // Only active classes of the same academic year can receive the student.
+      const rows = await academicDataService.getClasses(undefined, true);
+      if (requestId !== transferRequestId.current) return;
+      const yearId = rows.find((row) => row.id === classId)?.academicYearId;
+      setTransferClasses(rows.filter((row) => row.id !== classId && row.academicYearId === yearId && row.isActive && !row.deletedAt));
+    } catch (cause) {
+      if (requestId !== transferRequestId.current) return;
+      setTransferClasses([]);
+      setTransferError(getErrorMessage(cause, "Không thể tải danh sách lớp"));
+    }
+  }
+
+  // A dry run performs every server check and lists what happens to the marks.
+  async function chooseTransferClass(targetClassId: string) {
+    if (!transferTarget) return;
+    const requestId = ++previewRequestId.current;
+    setTransferClassId(targetClassId); setTransferPreview(null); setTransferError("");
+    if (!targetClassId) return;
+    setIsPreviewing(true);
+    try {
+      const preview = await academicDataService.transferClassStudent(classId, transferTarget.id, { targetClassId, reason: "", dryRun: true });
+      if (requestId === previewRequestId.current) setTransferPreview(preview);
+    } catch (cause) {
+      if (requestId === previewRequestId.current) setTransferError(getErrorMessage(cause, "Không thể kiểm tra việc chuyển lớp"));
+    } finally {
+      if (requestId === previewRequestId.current) setIsPreviewing(false);
+    }
+  }
+
+  async function transferStudent() {
+    if (!transferTarget || !transferClassId || !transferPreview || saving) return;
+    const student = transferTarget;
+    const targetName = transferClasses?.find((row) => row.id === transferClassId)?.name ?? "lớp mới";
+    setSaving(`student-${student.id}`);
+    setTransferError("");
+    try {
+      const result = await academicDataService.transferClassStudent(classId, student.id, { targetClassId: transferClassId, reason: transferReason.trim() });
+      // Keep the dialog open when marks were left behind, so they can be noted.
+      if (result.skipped.length) setTransferDone(result);
+      else setTransferTarget(null);
+      await loadRoster();
+      notify(`Đã chuyển ${student.fullName} sang ${targetName}`, { key: "class-student-transferred" });
+    } catch (cause) {
+      setTransferError(getErrorMessage(cause, "Không thể chuyển lớp"));
     } finally {
       setSaving("");
     }
@@ -297,7 +369,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
             </div>
             <TableScrollArea>
               <Table className="min-w-[620px]">
-                <TableHeader className="sticky top-0 !bg-brand-600 !text-white"><tr><TableHead className="w-14 text-center">#</TableHead><TableHead>Họ và tên</TableHead><TableHead>Tài khoản</TableHead><TableHead>Trạng thái</TableHead><TableHead className="w-20 text-right">Thao tác</TableHead></tr></TableHeader>
+                <TableHeader className="sticky top-0 !bg-brand-600 !text-white"><tr><TableHead className="w-14 text-center">#</TableHead><TableHead>Họ và tên</TableHead><TableHead>Tài khoản</TableHead><TableHead>Trạng thái</TableHead><TableHead className="w-28 text-right">Thao tác</TableHead></tr></TableHeader>
                 <TableBody>
                   {filteredRosterStudents.length ? filteredRosterStudents.map((item, index) => (
                     <tr key={item.id} className="transition hover:bg-slate-50/70">
@@ -305,7 +377,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
                       <TableCell className="font-bold text-slate-900">{item.fullName}</TableCell>
                       <TableCell className="font-mono text-xs font-semibold text-brand-700">{item.accountName}</TableCell>
                       <TableCell><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">Đang hoạt động</span></TableCell>
-                      <TableCell className="text-right"><Button permission="classes.assign" variant="ghost" size="sm" className="text-rose-600 hover:bg-rose-50" aria-label={`Xóa ${item.fullName} khỏi lớp`} onClick={() => void removeStudent(item.id)} disabled={Boolean(saving)}>{saving === `student-${item.id}` ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}</Button></TableCell>
+                      <TableCell className="whitespace-nowrap text-right"><Button permission="classes.assign" variant="ghost" size="sm" aria-label={`Chuyển lớp cho ${item.fullName}`} title="Chuyển lớp" onClick={() => void openTransfer(item)} disabled={Boolean(saving)}><ArrowRightLeft className="size-4" /></Button><Button permission="classes.assign" variant="ghost" size="sm" className="text-rose-600 hover:bg-rose-50" aria-label={`Xóa ${item.fullName} khỏi lớp`} onClick={() => setRemoveTarget(item)} disabled={Boolean(saving)}>{saving === `student-${item.id}` ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}</Button></TableCell>
                     </tr>
                   )) : <TableEmptyRow colSpan={5} message={normalizedRosterSearch ? "Không tìm thấy học sinh phù hợp" : "Lớp chưa có học sinh"} />}
                 </TableBody>
@@ -334,6 +406,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
         )}
       >
         <div className="border-b border-slate-100 p-4">
+          {pickerError ? <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700"><XCircle className="mt-0.5 size-4 shrink-0" />{pickerError}</p> : null}
           <div className="max-w-sm">
             <Input containerClassName="search-field" icon={Search} value={studentSearch} onChange={(event) => handleStudentSearchChange(event.target.value)} placeholder="Tìm theo tên hoặc tài khoản" />
           </div>
@@ -371,6 +444,67 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
           </div>
         ) : null}
       </Modal>
+      <Modal
+        open={Boolean(transferTarget)}
+        title="Chuyển lớp"
+        description={transferTarget ? `${transferTarget.fullName} · ${transferTarget.accountName}` : undefined}
+        width="max-w-lg"
+        layerClassName="z-[110]"
+        onClose={() => { if (!saving) setTransferTarget(null); }}
+        footer={transferDone ? <Button onClick={() => setTransferTarget(null)}>Đóng</Button> : (
+          <>
+            <Button variant="outline" onClick={() => setTransferTarget(null)} disabled={Boolean(saving)}>Hủy</Button>
+            <Button permission="classes.assign" onClick={() => void transferStudent()} disabled={!transferPreview || Boolean(saving)}>
+              {saving ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowRightLeft className="size-4" />}Chuyển lớp
+            </Button>
+          </>
+        )}
+      >
+        {transferError ? <p role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{transferError}</p> : null}
+        {transferDone ? (
+          <div role="status" className="space-y-3">
+            <p className="text-sm font-bold text-emerald-700">Đã chuyển lớp. Hãy ghi lại các môn dưới đây để nhập điểm tay ở lớp mới.</p>
+            <TransferList title="Cần nhập tay" items={transferDone.skipped} className="border-amber-200 bg-amber-50 text-amber-800" />
+            <TransferList title="Đã mang điểm sang" items={transferDone.carried} className="border-emerald-100 bg-emerald-50 text-emerald-800" />
+          </div>
+        ) : <>
+          <CustomSelect
+            label="Lớp chuyển đến"
+            value={transferClassId}
+            placeholder={transferClasses === null ? "Đang tải danh sách lớp..." : transferClasses.length ? "Chọn lớp" : "Không có lớp khác trong năm học"}
+            searchable
+            searchPlaceholder="Tìm lớp học..."
+            disabled={!transferClasses?.length || Boolean(saving)}
+            options={(transferClasses ?? []).map((row) => ({ value: row.id, label: row.name }))}
+            onValueChange={(value) => void chooseTransferClass(value)}
+          />
+          {isPreviewing ? <p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang kiểm tra điểm...</p> : null}
+          {transferPreview ? <div className="mt-3 space-y-2">
+            {!transferPreview.carried.length && !transferPreview.skipped.length ? <p className="text-sm text-slate-500">Học sinh chưa có điểm học kỳ nào ở lớp này.</p> : null}
+            <TransferList title="Điểm sẽ mang sang lớp mới" items={transferPreview.carried} className="border-emerald-100 bg-emerald-50 text-emerald-800" />
+            <TransferList title="Không mang sang được, cần nhập tay" items={transferPreview.skipped} className="border-amber-200 bg-amber-50 text-amber-800" />
+          </div> : null}
+          <Textarea className="mt-3" label="Lý do (không bắt buộc)" value={transferReason} maxLength={500} disabled={Boolean(saving)} placeholder="Ví dụ: đổi tổ hợp môn" onChange={(event) => setTransferReason(event.target.value)} />
+          <ul className="mt-3 list-disc space-y-1 rounded-xl border border-blue-100 bg-blue-50 p-3 pl-8 text-xs text-blue-800">
+            <li>Học sinh rời các môn chưa kết thúc của lớp này và vào các môn đang giảng dạy của lớp mới.</li>
+            <li>Chỉ mang theo điểm học kỳ và nhận xét đã công bố. Bản ở lớp cũ được giữ làm lịch sử.</li>
+            <li>Kết quả tự học, bài làm, bài tập và bài kiểm tra không chuyển sang hoặc giao lại.</li>
+          </ul>
+        </>}
+      </Modal>
+      <ConfirmationDialog
+        open={Boolean(removeTarget)}
+        title="Xóa học sinh khỏi lớp"
+        layerClassName="z-[110]"
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => void removeStudent()}
+        loading={Boolean(removeTarget) && saving === `student-${removeTarget?.id}`}
+        confirmVariant="danger"
+        confirmLabel="Xóa khỏi lớp"
+      >
+        <p>Xóa <b>{removeTarget?.fullName}</b> ({removeTarget?.accountName}) khỏi lớp?</p>
+        <p className="mt-2 text-slate-600">Học sinh cũng sẽ rời danh sách học sinh của các môn chưa kết thúc trong lớp. Bài làm và điểm đã có vẫn được giữ lại.</p>
+      </ConfirmationDialog>
     </div>
   );
 }

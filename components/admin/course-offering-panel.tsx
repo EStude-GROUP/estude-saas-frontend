@@ -6,21 +6,24 @@ import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/re
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "@/components/ui/portal-link";
-import { Eye, LoaderCircle, Pencil, Plus, Search } from "lucide-react";
+import { Ban, Copy, Eye, LoaderCircle, Pencil, Play, Plus, Square, Upload } from "lucide-react";
 import { CourseOfferingEditor } from "./course-offering-editor";
 import { CourseOfferingDetails } from "./course-offering-details";
+import { CourseOfferingImportModal } from "./course-offering-import";
+import { CourseOfferingCopyModal } from "./course-offering-copy";
 import { defaultGradePolicy, validGradePolicy, GradebookPolicyFields } from "./gradebook-policy-fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { CustomSelect, Input } from "@/components/ui/form-control";
+import { Checkbox, CustomSelect, Input, Textarea } from "@/components/ui/form-control";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
 import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader, TableLoadingBarRow } from "@/components/ui/data-table";
 import { DataTableFooter } from "@/components/ui/data-table-footer";
-import { matchesSearchKeyword, normalizeSearchKeyword } from "@/lib/search-keyword";
 import { academicDataService } from "@/lib/assessment-api";
 import { ApiError } from "@/lib/auth-api";
 import { courseCalendarFilters } from "@/lib/academic-calendar";
-import { courseOfferingApi, type CourseMembers, type CourseOffering, type CourseTeacherRole } from "@/lib/course-offering-api";
-import type { AcademicYear, ClassRoster, SchoolClass, Subject, Term } from "@/types/assessment";
+import { courseOfferingApi, maxBulkCourses, type CourseBulkResult, type CourseMembers, type CourseOffering, type CourseOfferingFilter, type CourseStatus, type CourseTeacherRole } from "@/lib/course-offering-api";
+import type { AcademicYear, ClassRoster, GradeLevel, SchoolClass, Subject, Term } from "@/types/assessment";
 import { loadAccountDirectory } from "@/lib/account-directory";
 import type { User } from "@/types/auth";
 import type { GradePolicy } from "@/types/gradebook";
@@ -28,7 +31,13 @@ import { TableScrollArea } from "@/components/ui/table-scroll-area";
 
 
 
-const courseStatusLabels = {DRAFT:"Bản nháp",OPEN:"Đang mở",CLOSED:"Đã đóng",ARCHIVED:"Đã lưu trữ"};
+const courseStatusLabels: Record<CourseStatus, string> = { DRAFT: "Bản nháp", OPEN: "Đang giảng dạy", CLOSED: "Đã kết thúc", ARCHIVED: "Đã lưu trữ" };
+const statusFilterOptions = [
+  { value: "", label: "Tất cả trạng thái" },
+  ...Object.entries(courseStatusLabels).map(([value, label]) => ({ value, label })),
+  { value: "CANCELLED", label: "Đã hủy (bản nháp)" },
+];
+const courseStatusLabel = (course: CourseOffering) => course.cancelled ? "Đã hủy" : courseStatusLabels[course.status];
 const termStatusLabels: Record<string,string> = {UPCOMING:"Sắp diễn ra",ACTIVE:"Đang diễn ra",COMPLETED:"Đã kết thúc",LOCKED:"Đã khóa"};
 const errorText = (error: unknown) => error instanceof ApiError ? error.message : "Thao tác không thành công";
 
@@ -39,6 +48,18 @@ export function CourseOfferingPanel() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<User[]>([]);
   const [courses, setCourses] = useState<CourseOffering[]>([]);
+  const [totalCourses, setTotalCourses] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [filtersReady, setFiltersReady] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  // Chosen courses with their status; kept across pages, cleared with the filter.
+  const [checked, setChecked] = useState<Record<string, CourseStatus>>({});
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [bulkAction, setBulkAction] = useState<"open" | "close" | null>(null);
+  const [bulkResult, setBulkResult] = useState<(CourseBulkResult & { action: "open" | "close" }) | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CourseOffering | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
   const [readiness, setReadiness] = useState({ dbPrepared: false, cutoverReady: false });
   const [members, setMembers] = useState<CourseMembers | null>(null);
   const [roster, setRoster] = useState<ClassRoster | null>(null);
@@ -58,8 +79,14 @@ export function CourseOfferingPanel() {
   const nextTeacherKey = useRef(1);
   const [createPolicy, setCreatePolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
+  const [teacherFilter, setTeacherFilter] = useState("");
+  const [assignmentFilter, setAssignmentFilter] = useState("");
   const [yearFilter, setYearFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [gradeLevels, setGradeLevels] = useState<GradeLevel[]>([]);
   const [termFilter, setTermFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
@@ -73,31 +100,64 @@ export function CourseOfferingPanel() {
   const yearClasses = useMemo(() => classes.filter((schoolClass) => schoolClass.academicYearId === yearId && schoolClass.isActive && !schoolClass.deletedAt), [classes, yearId]);
   const activeSubjects = useMemo(() => subjects.filter((subject) => subject.isActive && !subject.deletedAt), [subjects]);
 
-  const filteredCourses = useMemo(() => courses.filter((course) => {
-    if (classFilter && course.primaryClassId !== classFilter) return false;
-    if (yearFilter && course.academicYearId !== yearFilter || termFilter && course.termId !== termFilter || statusFilter && course.status !== statusFilter) return false;
-    const schoolClass = course.schoolClass ?? classes.find((row) => row.id === course.primaryClassId);
-    const subject = course.subject ?? subjects.find((row) => row.id === course.subjectId);
-    return matchesSearchKeyword(normalizeSearchKeyword(course.displayName, schoolClass?.name, schoolClass?.code, subject?.name, subject?.vietnameseName, ...course.activeTeachers.map((assignment) => teachers.find((teacher) => teacher.id === assignment.teacherId)?.fullName)), search);
-  }), [courses, yearFilter, classFilter, termFilter, statusFilter, classes, subjects, teachers, search]);
-  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / pageSize));
-  const pagedCourses = filteredCourses.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalCourses / pageSize));
+  const filter = useMemo<CourseOfferingFilter>(() => ({
+    academicYearId: yearFilter, termId: termFilter, classId: classFilter, subjectId: subjectFilter, teacherId: teacherFilter,
+    status: statusFilter === "CANCELLED" ? "" : statusFilter as CourseStatus | "", cancelled: statusFilter === "CANCELLED",
+    noPrimaryTeacher: assignmentFilter === "NO_PRIMARY", search: submittedSearch, gradeLevelId: gradeFilter,
+  }), [yearFilter, termFilter, classFilter, subjectFilter, teacherFilter, statusFilter, assignmentFilter, submittedSearch, gradeFilter]);
+  useEffect(() => { setChecked({}); setBulkResult(null); }, [filter]);
+  const checkedIds = Object.keys(checked);
+  const checkedDrafts = checkedIds.filter((id) => checked[id] === "DRAFT");
+  const checkedOpen = checkedIds.filter((id) => checked[id] === "OPEN");
+  const selectable = (course: CourseOffering) => course.status === "DRAFT" || course.status === "OPEN";
+  const pageSelectable = courses.filter(selectable);
+  const pageChecked = pageSelectable.length > 0 && pageSelectable.every((course) => checked[course.id]);
+  function setCourseChecked(rows: CourseOffering[], value: boolean) {
+    setChecked((current) => {
+      const next = { ...current };
+      for (const row of rows) { if (value) next[row.id] = row.status; else delete next[row.id]; }
+      return next;
+    });
+  }
+  const filterClasses = useMemo(() => classes.filter((row) => !row.deletedAt && (!yearFilter || row.academicYearId === yearFilter)), [classes, yearFilter]);
   useEffect(() => {
     const filters = courseCalendarFilters(window.location.search);
     setClassFilter(filters.classId); setYearFilter(filters.yearId);
     setTermFilter(filters.termId); setStatusFilter(filters.status);
+    setFiltersReady(true);
   }, []);
+
+  // Keep the shareable filters in the address bar (links from Dữ liệu học vụ and Lớp học use them).
+  useEffect(() => {
+    if (!filtersReady) return;
+    const params = new URLSearchParams();
+    if (yearFilter) params.set("academicYearId", yearFilter);
+    if (termFilter) params.set("termId", termFilter);
+    if (classFilter) params.set("classId", classFilter);
+    if (statusFilter && statusFilter !== "CANCELLED") params.set("status", statusFilter);
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }, [filtersReady, yearFilter, termFilter, classFilter, statusFilter]);
 
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => setReloadKey((value) => value + 1), []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    let active = true;
     setLoading(true);
-    try {
-      const rows = await courseOfferingApi.list();
-      setCourses(rows);
-      setSelectedId((current) => rows.some((row) => row.id === current) ? current : "");
-    } finally { setLoading(false); }
-  }, []);
+    courseOfferingApi.page(filter, (page - 1) * pageSize, pageSize)
+      .then((result) => {
+        if (!active) return;
+        setCourses(result.items); setTotalCourses(result.total);
+        setSelectedId((current) => result.items.some((row) => row.id === current) ? current : "");
+      })
+      .catch((cause: unknown) => { if (active) { setCourses([]); setTotalCourses(0); setError(errorText(cause)); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filtersReady, filter, page, pageSize, reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -108,16 +168,16 @@ export function CourseOfferingPanel() {
       academicDataService.getSubjects(true),
       loadAccountDirectory("TEACHER"),
       courseOfferingApi.readiness(),
-    ]).then(([yearRows, termRows, classRows, subjectRows, teacherPage, courseReadiness]) => {
+      academicDataService.getGradeLevels(),
+    ]).then(([yearRows, termRows, classRows, subjectRows, teacherPage, courseReadiness, levelRows]) => {
       if (!active) return;
       setYears(yearRows); setTerms(termRows); setClasses(classRows); setSubjects(subjectRows);
-      setTeachers(teacherPage);
+      setTeachers(teacherPage); setGradeLevels(levelRows);
       setReadiness(courseReadiness);
       setYearId(yearRows.find((year) => year.status !== "COMPLETED")?.id ?? yearRows[0]?.id ?? "");
     }).catch((cause: unknown) => { if (active) setError(errorText(cause)); });
-    void refresh().catch((cause: unknown) => { if (active) setError(errorText(cause)); });
     return () => { active = false; };
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     if (!yearTerms.some((term) => term.id === termId)) setTermId(yearTerms[0]?.id ?? "");
@@ -139,7 +199,16 @@ export function CourseOfferingPanel() {
     return () => { active = false; };
   }, [selected, selectedMode]);
 
-  const alreadyAdded = courses.some((course) => course.termId === termId && course.primaryClassId === classId && course.subjectId === subjectId);
+  const [alreadyAdded, setAlreadyAdded] = useState(false);
+  useEffect(() => {
+    setAlreadyAdded(false);
+    if (!createOpen || !termId || !classId || !subjectId) return;
+    let active = true;
+    courseOfferingApi.page({ termId, classId, subjectId }, 0, 1)
+      .then((result) => { if (active) setAlreadyAdded(result.total > 0); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [createOpen, termId, classId, subjectId]);
   const chosenTeachers = createTeachers.filter((row) => row.teacherId);
   const teachersValid = new Set(chosenTeachers.map((row) => row.teacherId)).size === chosenTeachers.length && chosenTeachers.filter((row) => row.role === "PRIMARY_TEACHER").length <= 1;
   const policyValid = validGradePolicy(createPolicy) && Number.isInteger(createPolicy.annualPeriods) && createPolicy.annualPeriods >= 35 && createPolicy.annualPeriods <= 1000;
@@ -164,49 +233,109 @@ export function CourseOfferingPanel() {
     if (busy || !canCreate) return;
     setBusy(true); setCreateError(""); setError(""); setMessage("");
     try {
-      const course = await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: chosenTeachers.map(({ teacherId, role }) => ({ teacherId, role })), gradebook: createPolicy });
-      setCourses((current) => [course, ...current.filter((row) => row.id !== course.id)]);
+      await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: chosenTeachers.map(({ teacherId, role }) => ({ teacherId, role })), gradebook: createPolicy });
       setSelectedId("");
-      setSearch(""); setClassFilter(""); setYearFilter(""); setTermFilter(""); setStatusFilter(""); setPage(1);
+      // Show the new course: filter to its class and term instead of losing it among all rows.
+      setSearch(""); setSubmittedSearch(""); setSubjectFilter(""); setTeacherFilter(""); setAssignmentFilter(""); setStatusFilter(""); setGradeFilter("");
+      setYearFilter(yearId); setTermFilter(termId); setClassFilter(classId); setPage(1);
+      refresh();
       setCreateOpen(false);
       setMessage("Đã thêm môn học cho lớp");
     } catch (cause) { setCreateError(errorText(cause)); }
     finally { setBusy(false); }
   }
 
+  async function cancelDraft() {
+    if (!cancelTarget || busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await courseOfferingApi.cancelDraft(cancelTarget.id, cancelReason.trim());
+      setCancelTarget(null); setCancelReason("");
+      setMessage("Đã hủy môn học bản nháp");
+      refresh();
+    } catch (cause) { setError(errorText(cause)); setCancelTarget(null); }
+    finally { setBusy(false); }
+  }
+
+  async function selectAllMatching() {
+    if (selectingAll) return;
+    setSelectingAll(true); setError("");
+    try {
+      const rows = await courseOfferingApi.listAll(filter);
+      setChecked(Object.fromEntries(rows.filter(selectable).map((row) => [row.id, row.status])));
+    } catch (cause) { setError(errorText(cause)); }
+    finally { setSelectingAll(false); }
+  }
+
+  async function runBulk() {
+    if (!bulkAction || busy) return;
+    const action = bulkAction;
+    const ids = action === "open" ? checkedDrafts : checkedOpen;
+    setBusy(true); setError(""); setMessage(""); setBulkResult(null);
+    const total: CourseBulkResult & { action: "open" | "close" } = { action, changedCount: 0, skippedCount: 0, errors: [] };
+    try {
+      for (let start = 0; start < ids.length; start += maxBulkCourses) {
+        const part = await courseOfferingApi.bulkStatus(action, ids.slice(start, start + maxBulkCourses));
+        total.changedCount += part.changedCount;
+        total.skippedCount += part.skippedCount;
+        total.errors.push(...part.errors);
+      }
+    } catch (cause) { setError(errorText(cause)); }
+    finally {
+      // Earlier batches stay applied even when a later one fails.
+      setBulkResult(total); setBulkAction(null); setChecked({}); setBusy(false); refresh();
+    }
+  }
+
   return <div className="w-full">
     <div className="rounded-lg border border-slate-200 bg-white p-2.5 shadow-card">
       <ResponsiveFilterToolbar
- search={<Input containerClassName="search-field" icon={Search} className="!h-[42px]" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Tìm môn, lớp hoặc giáo viên" aria-label="Tìm môn học theo lớp" />}
+ search={<DebouncedSearchInput className="!h-[42px] !rounded-lg focus:!ring-0" value={search} onValueChange={setSearch} onSearch={(value) => { setPage(1); setSubmittedSearch(value); }} placeholder="Tìm môn, lớp hoặc giáo viên" aria-label="Tìm môn học theo lớp" />}
  filters={[
- defineToolbarFilter({ id: "year", label: "Năm học", width: 190, active: Boolean(yearFilter), value: String(yearFilter), defaultValue: "", onChange: (value) => { setYearFilter(value); setTermFilter(""); setPage(1); }, render: (value, onChange, { inPopup, setValue }) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả năm học" }, ...years.map((year) => ({ value: year.id, label: year.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo năm học" onValueChange={(next) => { onChange(next); if (inPopup) setValue("term", ""); }} />) }),
- defineToolbarFilter({ id:"class", label:"Lớp học", width:190, active:Boolean(classFilter), value: String(classFilter), defaultValue: "", onChange: (value) => {setClassFilter(value);setPage(1);}, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm lớp học..." options={[{value:"",label:"Tất cả lớp"},...classes.map((row)=>({value:row.id,label:row.name}))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo lớp học" onValueChange={onChange} />) }),
- defineToolbarFilter({ id:"term", label:"Học kỳ", width:200, active:Boolean(termFilter), value: String(termFilter), defaultValue: "", onChange: (value) => {setTermFilter(value);setPage(1);}, render: (value, onChange, { values }) => (<CustomSelect value={value} options={[{value:"",label:"Tất cả học kỳ"},...terms.filter((term)=>!term.deletedAt&&(!values.year||term.academicYearId===values.year)).map((term)=>({value:term.id,label:values.year?term.name:term.name+" · "+(years.find((year)=>year.id===term.academicYearId)?.name??"")}))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo học kỳ" onValueChange={onChange} />) }),
- defineToolbarFilter({ id:"status", label:"Trạng thái", width:180, active:Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => {setStatusFilter(value);setPage(1);}, render: (value, onChange) => (<CustomSelect value={value} options={[{value:"",label:"Tất cả trạng thái"},...Object.entries(courseStatusLabels).map(([value,label])=>({value,label}))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo trạng thái" onValueChange={onChange} />) })
+ defineToolbarFilter({ id: "year", label: "Năm học", width: 190, active: Boolean(yearFilter), value: String(yearFilter), defaultValue: "", onChange: (value) => { setYearFilter(value); setTermFilter(""); setClassFilter(""); setPage(1); }, render: (value, onChange, { inPopup, setValue }) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả năm học" }, ...years.map((year) => ({ value: year.id, label: year.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo năm học" onValueChange={(next) => { onChange(next); if (inPopup) { setValue("term", ""); setValue("class", ""); } }} />) }),
+ defineToolbarFilter({ id: "term", label: "Học kỳ", width: 200, active: Boolean(termFilter), value: String(termFilter), defaultValue: "", onChange: (value) => { setTermFilter(value); setPage(1); }, render: (value, onChange, { values }) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả học kỳ" }, ...terms.filter((term) => !term.deletedAt && (!values.year || term.academicYearId === values.year)).map((term) => ({ value: term.id, label: values.year ? term.name : term.name + " · " + (years.find((year) => year.id === term.academicYearId)?.name ?? "") }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo học kỳ" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "grade", label: "Khối", width: 160, active: Boolean(gradeFilter), value: String(gradeFilter), defaultValue: "", onChange: (value) => { setGradeFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả khối" }, ...gradeLevels.map((level) => ({ value: level.id, label: level.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo khối" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "class", label: "Lớp học", width: 180, active: Boolean(classFilter), value: String(classFilter), defaultValue: "", onChange: (value) => { setClassFilter(value); setPage(1); }, render: (value, onChange, { values }) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm lớp học..." options={[{ value: "", label: "Tất cả lớp" }, ...(values.year === yearFilter ? filterClasses : classes.filter((row) => !row.deletedAt && (!values.year || row.academicYearId === values.year))).map((row) => ({ value: row.id, label: values.year ? row.name : `${row.name} · ${years.find((year) => year.id === row.academicYearId)?.name ?? ""}` }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo lớp học" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "subject", label: "Môn học", width: 180, active: Boolean(subjectFilter), value: String(subjectFilter), defaultValue: "", onChange: (value) => { setSubjectFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm môn học..." options={[{ value: "", label: "Tất cả môn" }, ...subjects.filter((row) => !row.deletedAt).map((row) => ({ value: row.id, label: row.vietnameseName || row.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo môn học" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "teacher", label: "Giáo viên", width: 200, active: Boolean(teacherFilter), value: String(teacherFilter), defaultValue: "", onChange: (value) => { setTeacherFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Tất cả giáo viên" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo giáo viên" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "assignment", label: "Phân công", width: 200, active: Boolean(assignmentFilter), value: String(assignmentFilter), defaultValue: "", onChange: (value) => { setAssignmentFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả phân công" }, { value: "NO_PRIMARY", label: "Chưa có giáo viên chính" }]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo phân công" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "status", label: "Trạng thái", width: 180, active: Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={statusFilterOptions} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo trạng thái" onValueChange={onChange} />) })
  ]}
 
-
-
- actions={<Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button>}
+ actions={<div className="flex shrink-0 gap-2"><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setCopyOpen(true)}><Copy className="size-4" />Sao chép học kỳ</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setImportOpen(true)}><Upload className="size-4" />Import Excel</Button><Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button></div>}
  />
     </div>
 
     <section className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
       {!selected && error && <p role="alert" className="m-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {!selected && message && <p role="status" className="m-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
+      {bulkResult && <div role="status" className="m-4 rounded-xl border border-slate-200 p-3 text-sm">
+        <p className="font-bold text-slate-900">{bulkResult.action === "open" ? "Đã bắt đầu giảng dạy" : "Đã kết thúc"} {bulkResult.changedCount} môn học{bulkResult.skippedCount ? ` · bỏ qua ${bulkResult.skippedCount} môn đã đổi trạng thái` : ""}{bulkResult.errors.length ? ` · ${bulkResult.errors.length} môn chưa thực hiện được` : ""}</p>
+        {bulkResult.errors.length > 0 && <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-rose-600">{bulkResult.errors.map((item) => <p key={item.courseId}>{item.name}: {item.message}</p>)}</div>}
+      </div>}
+      {checkedIds.length > 0 && <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-blue-50 px-4 py-2 text-sm" aria-label="Thao tác hàng loạt">
+        <span className="font-bold text-slate-900">Đã chọn {checkedIds.length} môn</span>
+        <Button variant="ghost" size="sm" disabled={busy || selectingAll} onClick={() => void selectAllMatching()}>{selectingAll && <LoaderCircle className="size-4 animate-spin" />}Chọn tất cả theo bộ lọc</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setChecked({})}>Bỏ chọn</Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button permission="course_offerings.lifecycle" size="sm" disabled={busy || selectingAll || !checkedDrafts.length} onClick={() => setBulkAction("open")}><Play className="size-4" />Bắt đầu giảng dạy ({checkedDrafts.length})</Button>
+          <Button permission="course_offerings.lifecycle" variant="outline" size="sm" disabled={busy || selectingAll || !checkedOpen.length} onClick={() => setBulkAction("close")}><Square className="size-4" />Kết thúc ({checkedOpen.length})</Button>
+        </div>
+      </div>}
       <TableScrollArea>
         <Table className="min-w-[1100px]" aria-label="Danh sách môn học theo lớp">
           <TableHeader className="!bg-brand-600 !text-white"><tr>
-            <TableHead className="w-14 text-center">#</TableHead><TableHead>Môn học</TableHead><TableHead>Lớp</TableHead><TableHead>Năm học</TableHead><TableHead>Học kỳ</TableHead><TableHead>Giáo viên</TableHead><TableHead className="text-center">Học sinh</TableHead><TableHead>Trạng thái</TableHead><TableHead className="text-right">Thao tác</TableHead>
+            <TableHead className="w-10"><Checkbox aria-label="Chọn tất cả môn trên trang này" checked={pageChecked} disabled={busy || loading || !pageSelectable.length} onChange={() => setCourseChecked(pageSelectable, !pageChecked)} /></TableHead><TableHead className="w-14 text-center">#</TableHead><TableHead>Môn học</TableHead><TableHead>Lớp</TableHead><TableHead>Năm học</TableHead><TableHead>Học kỳ</TableHead><TableHead>Giáo viên</TableHead><TableHead className="text-center">Học sinh</TableHead><TableHead>Trạng thái</TableHead><TableHead className="text-right">Thao tác</TableHead>
           </tr></TableHeader>
           <TableBody>
-            {loading && <TableLoadingBarRow colSpan={9} />}
-            {!loading && !pagedCourses.length && <TableEmptyRow colSpan={9} message={courses.length ? "Không tìm thấy môn học phù hợp" : "Chưa có môn học theo lớp. Bấm Thêm môn cho lớp để bắt đầu."} />}
-            {!loading && pagedCourses.map((course, index) => {
+            {loading && <TableLoadingBarRow colSpan={10} />}
+            {!loading && !courses.length && <TableEmptyRow colSpan={10} message={Object.values(filter).some(Boolean) ? "Không tìm thấy môn học phù hợp" : "Chưa có môn học theo lớp. Bấm Thêm môn cho lớp hoặc Import Excel để bắt đầu."} />}
+            {!loading && courses.map((course, index) => {
               const schoolClass = course.schoolClass ?? classes.find((row) => row.id === course.primaryClassId);
               const subject = course.subject ?? subjects.find((row) => row.id === course.subjectId);
-              const statusClass = { DRAFT: "bg-slate-100 text-slate-600", OPEN: "bg-emerald-50 text-emerald-700", CLOSED: "bg-amber-50 text-amber-700", ARCHIVED: "bg-slate-100 text-slate-500" }[course.status];
+              const statusClass = course.cancelled ? "bg-rose-50 text-rose-600" : { DRAFT: "bg-slate-100 text-slate-600", OPEN: "bg-emerald-50 text-emerald-700", CLOSED: "bg-amber-50 text-amber-700", ARCHIVED: "bg-slate-100 text-slate-500" }[course.status];
               return <tr key={course.id} className="transition hover:bg-slate-50/70">
+                <TableCell><Checkbox aria-label={`Chọn ${course.displayName}`} checked={Boolean(checked[course.id])} disabled={busy || !selectable(course)} onChange={() => setCourseChecked([course], !checked[course.id])} /></TableCell>
                 <TableCell className="text-center text-xs text-slate-400">{(page - 1) * pageSize + index + 1}</TableCell>
                 <TableCell><span className="block font-bold text-slate-900">{course.displayNameOverride || subject?.vietnameseName || subject?.name || course.displayName}</span><SubjectInactiveLabel subject={subject} /></TableCell>
                 <TableCell className="font-bold text-brand-700">{schoolClass?.name ?? "--"}</TableCell>
@@ -214,17 +343,18 @@ export function CourseOfferingPanel() {
                 <TableCell>{course.term?.name ?? terms.find((term) => term.id === course.termId)?.name ?? "--"}</TableCell>
                 <TableCell>{course.activeTeachers.length ? <ul className="space-y-1 text-sm">{course.activeTeachers.map((assignment) => <li key={assignment.teacherId}>{teachers.find((teacher) => teacher.id === assignment.teacherId)?.fullName ?? "Giáo viên đã phân công"}<span className="ml-1 text-xs text-slate-500">{assignment.role === "PRIMARY_TEACHER" ? "(chính)" : "(đồng giảng)"}</span></li>)}</ul> : <span className="text-sm text-slate-400">Chưa phân công</span>}</TableCell>
                 <TableCell className="text-center">{course.activeStudentCount}</TableCell>
-                <TableCell><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${statusClass}`}>{courseStatusLabels[course.status]}</span></TableCell>
+                <TableCell><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${statusClass}`}>{courseStatusLabel(course)}</span></TableCell>
                 <TableCell><div className="flex justify-end gap-1">
                   <Button permission="course_offerings.update" variant="ghost" size="sm" disabled={busy || course.status === "ARCHIVED"} aria-label={`Chỉnh sửa ${course.displayName}`} title="Chỉnh sửa môn học" onClick={() => openCourse(course, "edit")}><Pencil className="size-4" /></Button>
                   <Button permission="course_offerings.read" variant="ghost" size="sm" disabled={busy} aria-label={`Xem ${course.displayName}`} title="Xem chi tiết môn học" onClick={() => openCourse(course, "view")}><Eye className="size-4" /></Button>
+                  {course.status === "DRAFT" && <Button permission="course_offerings.lifecycle" variant="ghost" size="sm" className="text-rose-600 hover:bg-rose-50" disabled={busy} aria-label={`Hủy bản nháp ${course.displayName}`} title="Hủy môn học bản nháp" onClick={() => { setError(""); setMessage(""); setCancelReason(""); setCancelTarget(course); }}><Ban className="size-4" /></Button>}
                 </div></TableCell>
               </tr>;
             })}
           </TableBody>
         </Table>
       </TableScrollArea>
-      <DataTableFooter rowCount={pagedCourses.length} totalItems={filteredCourses.length} itemLabel="môn học theo lớp" page={page} totalPages={totalPages} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
+      <DataTableFooter rowCount={courses.length} totalItems={totalCourses} itemLabel="môn học theo lớp" page={page} totalPages={totalPages} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
     </section>
 
     <Modal open={createOpen} title="Thêm môn cho lớp" description="Thiết lập môn học, phân công giáo viên và cấu hình sổ điểm trong một lần." onClose={() => { if (!busy) setCreateOpen(false); }} width="max-w-5xl" bodyClassName="max-h-[70vh] overflow-y-auto" footer={<>
@@ -269,7 +399,7 @@ export function CourseOfferingPanel() {
       {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {message && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}
       {membersLoading && <p className="flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang tải thông tin môn học...</p>}
-      {selected && !membersLoading && members && selectedMode === "view" && <CourseOfferingDetails course={selected} members={members} roster={roster} subjectName={selected.subject?.vietnameseName || selected.subject?.name || subjects.find((row) => row.id === selected.subjectId)?.vietnameseName || subjects.find((row) => row.id === selected.subjectId)?.name || "--"} className={selected.schoolClass?.name ?? classes.find((row) => row.id === selected.primaryClassId)?.name ?? "--"} yearName={years.find((row) => row.id === selected.academicYearId)?.name ?? "--"} termName={selected.term?.name ?? terms.find((row) => row.id === selected.termId)?.name ?? "--"} statusLabel={courseStatusLabels[selected.status]} />}
+      {selected && !membersLoading && members && selectedMode === "view" && <CourseOfferingDetails course={selected} members={members} roster={roster} subjectName={selected.subject?.vietnameseName || selected.subject?.name || subjects.find((row) => row.id === selected.subjectId)?.vietnameseName || subjects.find((row) => row.id === selected.subjectId)?.name || "--"} className={selected.schoolClass?.name ?? classes.find((row) => row.id === selected.primaryClassId)?.name ?? "--"} yearName={years.find((row) => row.id === selected.academicYearId)?.name ?? "--"} termName={selected.term?.name ?? terms.find((row) => row.id === selected.termId)?.name ?? "--"} statusLabel={courseStatusLabel(selected)} />}
 
     </Modal>
     {selected && selectedMode === "edit" && <CourseOfferingEditor key={selected.id} course={selected} teachers={teachers}
@@ -281,5 +411,28 @@ export function CourseOfferingPanel() {
         setCourses((rows) => rows.map((row) => row.id === updated.id ? updated : row));
         setSelectedId(""); setMessage("Đã cập nhật môn học và phân công giảng dạy");
       }} />}
+    <CourseOfferingCopyModal open={copyOpen} years={years} terms={terms} classes={classes} onClose={() => setCopyOpen(false)} onCopied={(result, target) => {
+      if (!result.createdCount) return;
+      // Show the new drafts: they are in the target term.
+      setSearch(""); setSubmittedSearch(""); setSubjectFilter(""); setTeacherFilter(""); setAssignmentFilter(""); setClassFilter(""); setGradeFilter("");
+      setYearFilter(target.academicYearId); setTermFilter(target.id); setStatusFilter("DRAFT"); setPage(1);
+      setMessage(`Đã sao chép ${result.createdCount} môn học`);
+      refresh();
+    }} />
+    <ConfirmationDialog open={bulkAction !== null} title={bulkAction === "close" ? "Kết thúc nhiều môn học" : "Bắt đầu giảng dạy nhiều môn"} onClose={() => setBulkAction(null)} onConfirm={() => void runBulk()} loading={busy} confirmVariant={bulkAction === "close" ? "danger" : "primary"} confirmLabel={bulkAction === "close" ? "Kết thúc" : "Bắt đầu giảng dạy"}>
+      {bulkAction === "close"
+        ? <p>Kết thúc <b>{checkedOpen.length}</b> môn đang giảng dạy. Môn đã kết thúc không mở lại được và không còn hiển thị là đang học với học sinh.</p>
+        : <p>Mở <b>{checkedDrafts.length}</b> môn bản nháp cho giáo viên và học sinh. Môn chưa đủ điều kiện (ví dụ thiếu giáo viên chính, học kỳ chưa diễn ra) được giữ nguyên và báo lại.</p>}
+    </ConfirmationDialog>
+    <CourseOfferingImportModal open={importOpen} years={years} terms={terms} onClose={() => setImportOpen(false)} onImported={(result) => {
+      if (!result.createdCount) return;
+      setMessage(`Đã import ${result.createdCount} môn học theo lớp`);
+      refresh();
+    }} />
+    <ConfirmationDialog open={Boolean(cancelTarget)} title="Hủy môn học bản nháp" onClose={() => setCancelTarget(null)} onConfirm={() => void cancelDraft()} loading={busy} confirmVariant="danger" confirmLabel="Hủy bản nháp" cancelLabel="Giữ lại">
+      <p>Môn học <b>{cancelTarget?.displayName}</b> sẽ chuyển sang trạng thái <b>Đã hủy</b>, không còn hiển thị với giáo viên và học sinh. Lịch sử thao tác vẫn được giữ lại.</p>
+      <p className="mt-2 text-xs text-slate-500">Chỉ hủy được khi môn chưa có nội dung, bài tập, bài kiểm tra hoặc điểm.</p>
+      <Textarea className="mt-3" label="Lý do (không bắt buộc)" value={cancelReason} maxLength={500} placeholder="Ví dụ: tạo nhầm lớp" onChange={(event) => setCancelReason(event.target.value)} />
+    </ConfirmationDialog>
   </div>;
 }

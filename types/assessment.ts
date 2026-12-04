@@ -312,12 +312,33 @@ export interface GradeComponent {
   deletedAt?: string | null;
 }
 
+export interface TransferSubject {
+  subjectName: string;
+  termName: string;
+  marks: number;
+  reason?: string;
+}
+
+export interface ClassTransferResult {
+  dryRun: boolean;
+  carried: TransferSubject[];
+  skipped: TransferSubject[];
+}
+
+export interface GradeLevel {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface SchoolClass {
   id: string;
   academicYearId: string;
   code: string;
   name: string;
   keyword?: string | null;
+  /** Entry of the school's grade level catalogue. Send the nil UUID to clear. */
+  gradeLevelId?: string | null;
   isActive: boolean;
   deletedAt?: string | null;
 }
@@ -1844,3 +1865,44 @@ export const EXAM_STATUS_LABELS: Record<ExamStatus, string> = {
   ENDED: "Đã kết thúc",
   ARCHIVED: "Đã lưu trữ",
 };
+
+export interface PromotionPlan {
+  sourceYearId: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  terms: Array<{ startsAt: string; endsAt: string }>;
+}
+
+export interface PromotionClass {
+  fromName: string;
+  toName?: string;
+  action: "PROMOTE" | "GRADUATE" | "SKIP";
+  reason?: string;
+  students: number;
+  moved: number;
+  alreadyPlaced: number;
+  inactive: number;
+}
+
+export interface PromotionResult {
+  plan: PromotionPlan;
+  yearExists: boolean;
+  createdClasses: number;
+  movedStudents: number;
+  graduatedStudents: number;
+  skippedStudents: number;
+  classes: PromotionClass[];
+}
+
+export interface YearPromotion {
+  id: string;
+  sourceYearId: string;
+  plan: PromotionPlan;
+  runAt: string;
+  status: "SCHEDULED" | "COMPLETED" | "FAILED" | "CANCELLED";
+  targetYearId: string | null;
+  result: PromotionResult | null;
+  errorMessage: string;
+  finishedAt: string | null;
+}
