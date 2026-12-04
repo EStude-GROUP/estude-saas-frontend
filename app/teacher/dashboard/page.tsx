@@ -3,7 +3,7 @@ import { RoleGate } from '@/components/auth/role-gate';
 import { StaffDashboardView } from '@/components/dashboard/staff-dashboard-view';
 
 export const metadata: Metadata = {
-  title: 'Lịch học giảng viên',
+  title: 'Lịch học giáo viên',
   description: 'Theo dõi thời khóa biểu và các lớp học được phân công.',
 };
 

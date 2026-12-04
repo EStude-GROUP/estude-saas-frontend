@@ -27,7 +27,7 @@ const shell = { AssessmentShell: box, PageHeading: () => null, ErrorPanel: ({ me
 const schoolClass = { id: 'class', code: '12A2', name: '12A2', subjects: [{ id: 'history', name: 'Lịch sử' }] };
 const picker = { CourseWorkspacePicker: ({ onResolved }) => {
   React.useEffect(() => onResolved(true), [onResolved]);
-  return React.createElement('p', null, 'Chọn lớp môn học');
+  return React.createElement('p', null, 'Chọn môn học theo lớp');
 } };
 
 test('notifications require a course choice and lock class/subject to the selected workspace', async (t) => {

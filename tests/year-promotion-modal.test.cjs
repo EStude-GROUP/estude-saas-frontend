@@ -47,7 +47,7 @@ async function setup(t,history=[]){
 test('previews the filled plan, schedules after confirmation and can cancel',async t=>{
  const s=await setup(t);
  assert.deepEqual(s.calls,[['preview',{sourceYearId:'y'}]]);
- assert.match(s.view(),/10A1 → 11A1: 30 học sinh/);
+ assert.match(s.view(),/Lên lớp · 1 lớp10A111A130 học sinh/);
  assert.match(s.view(),/Lớp chưa được gán khối/);
  assert.equal(s.button('Hẹn giờ').props.disabled,true,'a run time is required');
  await s.type('Thời điểm chạy','2027-07-01T01:30');
@@ -70,7 +70,7 @@ test('previews the filled plan, schedules after confirmation and can cancel',asy
 test('a finished promotion only shows its result',async t=>{
  const s=await setup(t,[{id:'p',sourceYearId:'y',plan,runAt:'2027-07-01T00:00:00Z',status:'COMPLETED',result,errorMessage:'',finishedAt:'2027-07-01T00:00:10Z'}]);
  assert.match(s.view(),/Đã lên lớp sang năm học 2027–2028/);
- assert.match(s.view(),/Đã chuyển 30 học sinh/);
+ assert.match(s.view(),/30Học sinh đã chuyển/);
  assert.equal(s.button('Hẹn giờ'),undefined);
  assert.deepEqual(s.calls,[]);
 });

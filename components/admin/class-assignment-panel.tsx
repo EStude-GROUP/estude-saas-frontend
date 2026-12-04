@@ -26,6 +26,14 @@ import { TableScrollArea } from "@/components/ui/table-scroll-area";
 
 const AVAILABLE_STUDENT_LIMIT = 20;
 
+const accountStatuses: Record<string, { label: string; tone: string }> = {
+  ACTIVE: { label: "Đang hoạt động", tone: "bg-emerald-50 text-emerald-700" },
+  PENDING: { label: "Chờ đăng nhập", tone: "bg-amber-50 text-amber-700" },
+  LOCKED: { label: "Đã khóa", tone: "bg-rose-50 text-rose-700" },
+  INACTIVE: { label: "Ngừng hoạt động", tone: "bg-slate-100 text-slate-600" },
+};
+const unknownStatus = { label: "--", tone: "text-slate-400" };
+
 function getErrorMessage(error: unknown, fallback: string) {
   if (!(error instanceof ApiError)) return fallback;
   return error.details.length > 0 ? error.details.join(" · ") : error.message;
@@ -364,7 +372,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
                   placeholder="Tìm theo tên hoặc tài khoản"
                   aria-label="Tìm học sinh trong lớp"
                 />
-                <Button permission="classes.assign" size="sm" onClick={openStudentPicker} disabled={Boolean(saving)}><Plus className="size-4" />Thêm học sinh</Button>
+                <Button permission="classes.assign" size="sm" className="shrink-0 whitespace-nowrap" onClick={openStudentPicker} disabled={Boolean(saving)}><Plus className="size-4" />Thêm học sinh</Button>
               </div>
             </div>
             <TableScrollArea>
@@ -376,7 +384,7 @@ export function ClassStudentAssignmentContent({ classId }: { classId: string }) 
                       <TableCell className="text-center text-xs text-slate-400">{index + 1}</TableCell>
                       <TableCell className="font-bold text-slate-900">{item.fullName}</TableCell>
                       <TableCell className="font-mono text-xs font-semibold text-brand-700">{item.accountName}</TableCell>
-                      <TableCell><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">Đang hoạt động</span></TableCell>
+                      <TableCell><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${(accountStatuses[item.status] ?? unknownStatus).tone}`}>{(accountStatuses[item.status] ?? unknownStatus).label}</span></TableCell>
                       <TableCell className="whitespace-nowrap text-right"><Button permission="classes.assign" variant="ghost" size="sm" aria-label={`Chuyển lớp cho ${item.fullName}`} title="Chuyển lớp" onClick={() => void openTransfer(item)} disabled={Boolean(saving)}><ArrowRightLeft className="size-4" /></Button><Button permission="classes.assign" variant="ghost" size="sm" className="text-rose-600 hover:bg-rose-50" aria-label={`Xóa ${item.fullName} khỏi lớp`} onClick={() => setRemoveTarget(item)} disabled={Boolean(saving)}>{saving === `student-${item.id}` ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}</Button></TableCell>
                     </tr>
                   )) : <TableEmptyRow colSpan={5} message={normalizedRosterSearch ? "Không tìm thấy học sinh phù hợp" : "Lớp chưa có học sinh"} />}

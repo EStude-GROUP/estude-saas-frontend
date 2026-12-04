@@ -22,7 +22,7 @@ import { useConfirmation } from "@/components/ui/use-confirmation";
 
 const roleLabels = {
   ADMIN: "Quản trị viên",
-  TEACHER: "Giảng viên",
+  TEACHER: "Giáo viên",
   STUDENT: "Học sinh",
   PARENT: "Phụ huynh",
 } as const;

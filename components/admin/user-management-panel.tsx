@@ -19,11 +19,13 @@ import {
   TableHeader,
   TableLoadingBarRow,
 } from "@/components/ui/data-table";
+import { ColumnPicker, useColumns, type ColumnOption } from "@/components/ui/column-picker";
 import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { DateRangePicker, DateInput } from "@/components/ui/date-range-picker";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
-import { CustomSelect, Input } from "@/components/ui/form-control";
+import { Checkbox, CustomSelect, Input } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
+import { BulkAccountBar, useAccountSelection, useCanBulkAccounts } from "@/components/admin/bulk-account-actions";
 import { ApiError, authenticatedBlobRequest, authenticatedRequest } from "@/lib/auth-api";
 import { useActionNotification } from "@/components/ui/action-notification";
 import type { User, UserRole, UserStatus } from "@/types/auth";
@@ -58,6 +60,25 @@ const statusLabels: Record<UserStatus, string> = {
   LOCKED: "Đã khóa",
   INACTIVE: "Ngừng hoạt động",
 };
+
+// Name, account, status and actions are always shown.
+function optionalColumns(role: ManagedRole): ColumnOption[] {
+  const student = role === "STUDENT";
+  return [
+    { key: "birthday", label: role === "PARENT" ? "Năm sinh" : "Ngày sinh" },
+    { key: "gender", label: "Giới tính" },
+    ...(role !== "PARENT" ? [{ key: "province", label: "Tỉnh/Thành phố", hidden: student }] : []),
+    ...(!student ? [{ key: "email", label: "Email" }] : []),
+    { key: "phone", label: "Số điện thoại" },
+    ...(student ? [{ key: "course", label: "Niên khóa", hidden: true }] : []),
+    ...(role !== "PARENT" ? [{ key: "classes", label: student ? "Lớp" : "Lớp học phân công" }] : []),
+    { key: "lastLogin", label: "Lần đăng nhập cuối", hidden: student },
+    { key: "actor", label: "Người thực hiện", hidden: student },
+  ];
+}
+
+const stickyHead = "sticky left-0 z-20 bg-brand-600";
+const stickyCell = "sticky left-0 z-[1] bg-white group-hover:bg-slate-50";
 
 function formatDate(value: string | null): string {
   if (!value) return "--";
@@ -174,6 +195,11 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const [specificAddress, setSpecificAddress] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
+
+  const selection = useAccountSelection(`${role}|${submittedSearch}|${statusFilter}|${createdFrom}|${createdTo}`);
+  const canBulk = useCanBulkAccounts();
+  const columns = useColumns(`estude.columns.${role.toLowerCase()}`, optionalColumns(role));
+  const columnCount = 5 + (canBulk ? 1 : 0) + columns.count;
 
   const buildQuery = useCallback((paginated = true) => {
     const params = new URLSearchParams();
@@ -377,7 +403,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
             onChange={onChange}
           />) })
  ]}
- actions={<Button
+ actions={<div className="flex shrink-0 justify-end gap-2"><ColumnPicker state={columns} /><Button
             permission="accounts.export"
             variant="outline"
             className="!h-[42px] !rounded-lg"
@@ -386,9 +412,11 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
           >
             {isExporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
             {isExporting ? "Đang xuất..." : "Xuất Excel"}
-          </Button>}
+          </Button></div>}
  />
       </div>
+
+      <BulkAccountBar users={selection.users} onClear={selection.clear} onChanged={() => void loadUsers()} />
 
       <section className="mt-2 flex min-h-0 shrink flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
         {listError ? (
@@ -398,45 +426,23 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
         ) : null}
 
         <TableScrollArea className="min-h-0 shrink">
-          <Table
-            className={`${
-              role === "STUDENT"
-                ? "min-w-[2390px]"
-                : role === "PARENT"
-                  ? "min-w-[1850px]"
-                  : "min-w-[2330px]"
-            } [&_td]:whitespace-nowrap`}
-          >
+          <Table className="min-w-full [&_td]:whitespace-nowrap">
             <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
               <tr>
+                {canBulk && <TableHead className="w-12 text-center"><Checkbox type="checkbox" aria-label="Chọn tất cả tài khoản trên trang này" checked={selection.pageChecked(users)} onChange={() => selection.togglePage(users)} /></TableHead>}
                 <TableHead className="w-14 text-center">#</TableHead>
-                <TableHead className="min-w-[260px]">Họ và tên</TableHead>
-                <TableHead className="min-w-[170px]">Mã người dùng</TableHead>
-                <TableHead className="min-w-[130px]">
-                  {role === "PARENT" ? "Năm sinh" : "Ngày sinh"}
-                </TableHead>
-                <TableHead className="min-w-[110px]">Giới tính</TableHead>
-                {role !== "PARENT" ? (
-                  <TableHead className="min-w-[180px]">Tỉnh/Thành phố</TableHead>
-                ) : null}
-                {role !== "STUDENT" ? (
-                  <TableHead className="min-w-[240px]">Email</TableHead>
-                ) : null}
-                <TableHead className="min-w-[160px]">Số điện thoại</TableHead>
-                {role === "STUDENT" ? (
-                  <>
-                    <TableHead className="min-w-[150px]">Niên khóa</TableHead>
-                    <TableHead className="min-w-[150px]">Lớp</TableHead>
-                  </>
-                ) : null}
-                {role !== "PARENT" ? (
-                  <TableHead className="min-w-[270px]">Lớp học phân công</TableHead>
-                ) : null}
-                <TableHead className="min-w-[170px]">Trạng thái</TableHead>
-                <TableHead className="min-w-[190px]">
-                  Lần đăng nhập cuối
-                </TableHead>
-                <TableHead className="min-w-[240px]">Người thực hiện</TableHead>
+                <TableHead className={`min-w-[240px] ${stickyHead}`}>Họ và tên</TableHead>
+                <TableHead className="min-w-[150px]">Mã người dùng</TableHead>
+                {columns.shown("birthday") && <TableHead>{role === "PARENT" ? "Năm sinh" : "Ngày sinh"}</TableHead>}
+                {columns.shown("gender") && <TableHead>Giới tính</TableHead>}
+                {columns.shown("province") && <TableHead className="min-w-[170px]">Tỉnh/Thành phố</TableHead>}
+                {columns.shown("email") && <TableHead className="min-w-[220px]">Email</TableHead>}
+                {columns.shown("phone") && <TableHead>Số điện thoại</TableHead>}
+                {columns.shown("course") && <TableHead>Niên khóa</TableHead>}
+                {columns.shown("classes") && <TableHead className={role === "STUDENT" ? undefined : "min-w-[270px]"}>{role === "STUDENT" ? "Lớp" : "Lớp học phân công"}</TableHead>}
+                <TableHead>Trạng thái</TableHead>
+                {columns.shown("lastLogin") && <TableHead>Lần đăng nhập cuối</TableHead>}
+                {columns.shown("actor") && <TableHead className="min-w-[220px]">Người thực hiện</TableHead>}
                 <TableHead className="min-w-[110px] text-right">
                   Thao tác
                 </TableHead>
@@ -445,19 +451,19 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
             <TableBody>
               {isLoading ? (
                 <TableLoadingBarRow
-                  colSpan={role === "STUDENT" ? 14 : role === "PARENT" ? 11 : 13}
+                  colSpan={columnCount}
                 />
               ) : null}
               {!isLoading && users.length === 0 ? (
                 <TableEmptyRow
-                  colSpan={role === "STUDENT" ? 14 : role === "PARENT" ? 11 : 13}
+                  colSpan={columnCount}
                   message={`Không có ${roleLabels[role].toLowerCase()} phù hợp.`}
                 />
               ) : (
                 users.map((user, index) => (
                   <tr
                     key={user.id}
-                    className="cursor-pointer transition hover:bg-slate-50/70 focus-visible:bg-blue-50 focus-visible:outline-none"
+                    className="group cursor-pointer transition hover:bg-slate-50 focus-visible:bg-blue-50 focus-visible:outline-none"
                     tabIndex={0}
                     onClick={() => openViewer(user)}
                     onKeyDown={(event) => {
@@ -467,10 +473,15 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
                       }
                     }}
                   >
+                    {canBulk && <TableCell className="text-center">
+                      <span className="inline-flex" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                        {selection.selectable(user) && <Checkbox type="checkbox" aria-label={`Chọn ${user.fullName}`} checked={selection.has(user.id)} onChange={() => selection.toggle(user)} />}
+                      </span>
+                    </TableCell>}
                     <TableCell className="text-center text-xs text-slate-400">
                       {(page - 1) * limit + index + 1}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={stickyCell}>
                       <div className="flex items-center gap-3">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-50 text-sm font-bold text-brand-700">
                           {getInitial(user.fullName)}
@@ -483,42 +494,13 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
                     <TableCell className="font-mono text-xs font-semibold text-brand-700">
                       {user.accountName}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-slate-700">
-                      {role === "PARENT"
-                        ? formatBirthYear(user.birthday)
-                        : formatDateOnly(user.birthday)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-slate-700">
-                      {formatGender(user.gender)}
-                    </TableCell>
-                    {role !== "PARENT" ? (
-                      <TableCell className="min-w-36 text-slate-700">
-                        {displayValue(user.provinceCity)}
-                      </TableCell>
-                    ) : null}
-                    {role !== "STUDENT" ? (
-                      <TableCell className="min-w-52 text-slate-700">
-                        {displayValue(user.email)}
-                      </TableCell>
-                    ) : null}
-                    <TableCell className="whitespace-nowrap text-slate-700">
-                      {displayValue(user.phoneNumber)}
-                    </TableCell>
-                    {role === "STUDENT" ? (
-                      <>
-                        <TableCell className="whitespace-nowrap text-slate-700">
-                          {displayValue(user.course)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-slate-700">
-                          {displayValue(user.grade)}
-                        </TableCell>
-                      </>
-                    ) : null}
-                    {role !== "PARENT" ? (
-                      <TableCell className="!whitespace-normal align-top">
-                        <AssignedClassesCell user={user} />
-                      </TableCell>
-                    ) : null}
+                    {columns.shown("birthday") && <TableCell className="text-xs">{role === "PARENT" ? formatBirthYear(user.birthday) : formatDateOnly(user.birthday)}</TableCell>}
+                    {columns.shown("gender") && <TableCell>{formatGender(user.gender)}</TableCell>}
+                    {columns.shown("province") && <TableCell>{displayValue(user.provinceCity)}</TableCell>}
+                    {columns.shown("email") && <TableCell>{displayValue(user.email)}</TableCell>}
+                    {columns.shown("phone") && <TableCell>{displayValue(user.phoneNumber)}</TableCell>}
+                    {columns.shown("course") && <TableCell>{displayValue(user.course)}</TableCell>}
+                    {columns.shown("classes") && <TableCell className="!whitespace-normal align-top"><AssignedClassesCell user={user} /></TableCell>}
                     <TableCell>
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${getStatusClass(user.status)}`}
@@ -526,12 +508,8 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
                         {statusLabels[user.status]}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-slate-600">
-                      {formatDate(user.lastLoginAt)}
-                    </TableCell>
-                    <TableCell className="min-w-56 whitespace-nowrap">
-                      <AuditActor user={user} />
-                    </TableCell>
+                    {columns.shown("lastLogin") && <TableCell className="text-xs text-slate-600">{formatDate(user.lastLoginAt)}</TableCell>}
+                    {columns.shown("actor") && <TableCell><AuditActor user={user} /></TableCell>}
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button
@@ -717,7 +695,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Lớp</p>
+                      <p className="text-xs text-slate-400">Lớp ghi trong hồ sơ</p>
                       <p className="mt-1 font-semibold text-slate-800">
                         {displayValue(viewedUser.grade)}
                       </p>

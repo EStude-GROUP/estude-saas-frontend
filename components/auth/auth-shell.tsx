@@ -16,7 +16,7 @@ const benefits = [
   {
     icon: UsersRound,
     title: 'Kết nối lớp học',
-    detail: 'Trao đổi thuận tiện cùng giảng viên và bạn học.',
+    detail: 'Trao đổi thuận tiện cùng giáo viên và bạn học.',
   },
   {
     icon: Sparkles,

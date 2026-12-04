@@ -28,6 +28,7 @@ async function setup(t,options={}){
   if(id==='@/components/ui/confirmation-dialog')return{ConfirmationDialog:()=>null};
   if(id==='@/components/ui/form-control')return{Input:({label,...props})=>React.createElement('input',{'aria-label':label,...props}),Select:({label,children,...props})=>React.createElement('select',{'aria-label':label,...props},children)};
   if(id==='./year-promotion-modal')return{YearPromotionModal:()=>null};
+  if(id==='./academic-trash')return{AcademicTrashButton:()=>null};
   if(id==='@/components/ui/date-range-picker')return{DateInput:({label,...props})=>React.createElement('input',{'aria-label':label,...props})};
   return original(id);
  };
@@ -77,6 +78,6 @@ test('validation failures fail closed while optional overview failures preserve 
 test('calendar links carry selected year/term and read-only permissions hide lifecycle actions',async t=>{
  const {renderer,click,pushes}=await setup(t,{denied:['academic.update']});
  assert.equal(buttonByText(renderer,'Kết thúc học kỳ'),undefined);
- await click(buttonByText(renderer,'Xem lớp môn học'));
+ await click(buttonByText(renderer,'Xem môn học theo lớp'));
  assert.equal(pushes[0],'/admin/course-offerings?academicYearId=now&termId=a');
 });

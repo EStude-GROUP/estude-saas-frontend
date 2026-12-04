@@ -4,6 +4,8 @@ import { SystemNotificationComposer } from "@/components/admin/engagement-settin
 import { useEffect, useRef, useState } from "react";
 import { useWorkspacePathname, useRouter } from "@/lib/portal-navigation";
 import {
+  History,
+  Clock3,
   Bell,
   BellRing,
   BookOpenCheck,
@@ -46,6 +48,8 @@ import {
   type SystemSettingsSection,
 } from "@/components/admin/system-settings-panel";
 import { OnlineSessionPanel } from "@/components/online-sessions/session-panel";
+import { ActivityLogPanel } from "@/components/admin/activity-log-panel";
+import { TeacherLoadPanel } from "@/components/admin/teacher-load-panel";
 import { CourseOfferingPanel } from "@/components/admin/course-offering-panel";
 import { ParentStudentLinksPanel } from "@/components/admin/parent-student-links-panel";
 import { TeacherAssignedClassesPanel } from "@/components/teacher/assigned-classes-panel";
@@ -265,6 +269,8 @@ export function StaffDashboardView() {
             label: "Lớp học",
             href: "/admin/classes",
           },
+          { icon: Clock3, label: "Số tiết giáo viên", href: "/admin/teacher-loads" },
+          { icon: History, label: "Nhật ký thao tác", href: "/admin/activity-log" },
         ]
       : []),
     ...staffNavItems,
@@ -290,6 +296,8 @@ export function StaffDashboardView() {
   const isOnlineSessionsPage = pathname === "/admin/online-sessions" || pathname === "/teacher/online-sessions";
   const isCourseOfferingsPage = pathname === "/admin/course-offerings";
   const isClassesPage = pathname === "/admin/classes";
+  const isActivityLogPage = pathname === "/admin/activity-log";
+  const isTeacherLoadsPage = pathname === "/admin/teacher-loads";
   const isParentStudentLinksPage = pathname === "/admin/parent-student-links";
   const isTeacherDashboard =
     user.role === "TEACHER" && pathname === "/teacher/dashboard";
@@ -715,6 +723,8 @@ export function StaffDashboardView() {
               isOnlineSessionsPage ||
               isCourseOfferingsPage ||
               isClassesPage ||
+              isActivityLogPage ||
+              isTeacherLoadsPage ||
               isParentStudentLinksPage ||
               isSettingsPage ||
               isTeacherDashboard ||
@@ -771,6 +781,10 @@ export function StaffDashboardView() {
               <OnlineSessionPanel role={user.role === "TEACHER" ? "teacher" : "admin"} />
             ) : isCourseOfferingsPage ? (
               <CourseOfferingPanel />
+            ) : isActivityLogPage ? (
+              <ActivityLogPanel />
+            ) : isTeacherLoadsPage ? (
+              <TeacherLoadPanel />
             ) : isClassesPage ? (
               <ClassManagementPanel />
             ) : isAcademicDataPage ? (

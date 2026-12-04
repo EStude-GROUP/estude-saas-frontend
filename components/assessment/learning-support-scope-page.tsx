@@ -55,7 +55,7 @@ export function LearningSupportScopePage() {
           (!courseOfferingId || item.courseOfferingId === courseOfferingId),
       );
       if (matches.length > 1) {
-        throw new Error("Môn này có nhiều học kỳ hoặc nhóm. Hãy quay lại danh sách và chọn đúng lớp môn học.");
+        throw new Error("Môn này có nhiều học kỳ hoặc nhóm. Hãy quay lại danh sách và chọn đúng môn học theo lớp.");
       }
       const match = matches[0] ?? null;
       if (!active) return;

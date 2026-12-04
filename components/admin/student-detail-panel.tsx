@@ -580,11 +580,11 @@ export function StudentDetailPanel({
                 <School className="mt-0.5 size-4 shrink-0 text-slate-400" />
                 <div>
                   <dt className="text-xs text-slate-400">
-                    Lớp import / lớp hiện tại
+                    Lớp hiện tại
                   </dt>
                   <dd className="mt-0.5 font-semibold text-slate-700">
-                    {displayValue(student.grade)} /{" "}
                     {activeEnrollment?.class.name ?? "--"}
+                    {student.grade?.trim() && student.grade.trim() !== activeEnrollment?.class.name ? <span className="block text-xs font-normal text-slate-400">Trong hồ sơ ghi: {student.grade}</span> : null}
                   </dd>
                 </div>
               </div>

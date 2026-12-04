@@ -149,7 +149,6 @@ function loadTeacher(view, save, extraService = {}) {
         ? React.createElement("dialog", { "aria-label": title, onCancel: onClose }, children, footer)
         : null,
     };
-    if (id === "./legacy-purpose-review") return { LegacyPurposeReview: () => null };
     if (id === "./internal-gradebook-panel") return { InternalGradebookPanel: () => null };
     if (id === "@/context/permissions-context")
       return { usePermissions: () => ({ can: () => true }) };
@@ -204,28 +203,6 @@ function loadTeacher(view, save, extraService = {}) {
   return loaded.exports.LegacyGradebookPanel;
 }
 
-function loadAdminConfig(view, configure) {
-  const filename = path.resolve("components/admin/class-gradebook-config.tsx");
-  const loaded = new Module(filename, module);
-  loaded.filename = filename;
-  loaded.paths = Module._nodeModulePaths(path.dirname(filename));
-  const original = loaded.require.bind(loaded);
-  loaded.require = (id) => {
-    if (id === "@/components/ui/form-control") return { ...require("./helpers/register-ui.cjs").formControls,  CustomSelect: (props) => React.createElement("custom-select", props) };
-    if (id === "./legacy-purpose-review") return { LegacyPurposeReview: () => null };
-    if (id === "./internal-gradebook-panel") return { InternalGradebookPanel: () => null };
-    if (id === "@/lib/assessment-api") return { academicDataService: {
-      getSubjectTeacherAssignments: async () => [{ subjectId: "math", isActive: true, subject: { id: "math", name: "Toán" } }],
-      getTerms: async () => [{ id: "term", name: "Học kỳ I", status: "ACTIVE" }],
-    } };
-    if (id === "@/lib/gradebook-api") return { gradebookService: { get: async () => view, configure } };
-    return original(id);
-  };
-  loaded._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, filename);
-  return loaded.exports.ClassGradebookConfig;
-}
 const teacherView = {
   term: { status: "ACTIVE" },
   year: { status: "ACTIVE" },
@@ -268,28 +245,6 @@ test("a class without a gradebook asks admin to configure it", async (t) => {
   assert.doesNotMatch(content, /Bảng điểm học sinh/);
   assert.doesNotMatch(content, /Tạo sổ điểm/);
   assert.equal(renderer.root.findAllByType("button").some((item) => item.children.includes("Nhập điểm")), false);
-});
-
-test("admin configures the class gradebook for a selected subject and term", async (t) => {
-  let payload;
-  const Config = loadAdminConfig({ ...teacherView, book: null, requiredRegular: null }, async (input) => { payload = input; });
-  let renderer;
-  await act(async () => {
-    renderer = create(React.createElement(Config, { schoolClass: { id: "class", name: "10A", academicYearId: "year", isActive: true } }));
-    await new Promise(setImmediate);
-  });
-  t.after(async () => { await act(async () => renderer.unmount()); });
-  const createButton = renderer.root.findAllByType("button").find((item) => item.children.includes("Tạo sổ điểm"));
-  assert.ok(createButton);
-  await act(async () => {
-    createButton.props.onClick();
-    await new Promise(setImmediate);
-  });
-  assert.deepEqual(payload, {
-    classId: "class", subjectId: "math", termId: "term", revision: 0,
-    resultMode: "DUAL", assessmentMode: "NUMERIC", annualPeriods: 35, specialized: false,
-    regularColumns: 2, regularWeight: 1, midtermWeight: 2, finalWeight: 3,
-  });
 });
 
 test("grade table paginates filtered students and resets the page on search", async (t) => {

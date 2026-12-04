@@ -61,7 +61,7 @@ export function TeacherAssignedClassesPanel() {
       setRoster(await academicDataService.getTeacherAssignedClassRoster(classId));
     } catch (cause) {
       setRoster(null);
-      setError(errorMessage(cause, "Không thể tải danh sách học viên"));
+      setError(errorMessage(cause, "Không thể tải danh sách học sinh"));
     } finally {
       setIsRosterLoading(false);
     }
@@ -156,7 +156,7 @@ export function TeacherAssignedClassesPanel() {
         <section className="flex max-h-[calc(100dvh-88px)] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
           <header className="flex min-h-[73px] items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
             <div className="min-w-0">
-              <h2 className="truncate font-black text-slate-900">{selectedClass?.name ?? "Danh sách học viên"}</h2>
+              <h2 className="truncate font-black text-slate-900">{selectedClass?.name ?? "Danh sách học sinh"}</h2>
               <p className="mt-1 truncate text-xs text-slate-500">
                 {selectedClass ? `${selectedClass.code} · ${selectedClass.subjects.length ? selectedClass.subjects.map(getVietnameseSubjectName).join(", ") : "Lớp chủ nhiệm"}` : "Chọn một lớp để xem chi tiết"}
               </p>
@@ -177,7 +177,7 @@ export function TeacherAssignedClassesPanel() {
               <Input
                 value={studentSearch}
                 onChange={(event) => setStudentSearch(event.target.value)}
-                placeholder="Tìm theo tên hoặc tài khoản học viên"
+                placeholder="Tìm theo tên hoặc tài khoản học sinh"
                 disabled={!selectedClass || isRosterLoading}
                 className="h-[42px] w-full rounded-lg border border-slate-200 pl-10 pr-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
               />
@@ -189,7 +189,7 @@ export function TeacherAssignedClassesPanel() {
               <TableHeader className="!bg-brand-600 !text-white">
                 <tr>
                   <TableHead className="w-14 text-center">#</TableHead>
-                  <TableHead>Học viên</TableHead>
+                  <TableHead>Học sinh</TableHead>
                   <TableHead>Tài khoản</TableHead>
                   <TableHead>Trạng thái</TableHead>
                 </tr>
@@ -197,13 +197,13 @@ export function TeacherAssignedClassesPanel() {
               <TableBody>
                 {isRosterLoading ? <TableLoadingBarRow colSpan={4} /> : null}
                 {!isRosterLoading && !selectedClass ? (
-                  <TableEmptyRow colSpan={4} message="Chọn một lớp để xem danh sách học viên" icon={<School className="size-5 text-slate-400" />} />
+                  <TableEmptyRow colSpan={4} message="Chọn một lớp để xem danh sách học sinh" icon={<School className="size-5 text-slate-400" />} />
                 ) : null}
                 {!isRosterLoading && selectedClass && !roster?.students.length ? (
-                  <TableEmptyRow colSpan={4} message="Lớp chưa có học viên" />
+                  <TableEmptyRow colSpan={4} message="Lớp chưa có học sinh" />
                 ) : null}
                 {!isRosterLoading && selectedClass && Boolean(roster?.students.length) && filteredStudents.length === 0 ? (
-                  <TableEmptyRow colSpan={4} message="Không tìm thấy học viên phù hợp" />
+                  <TableEmptyRow colSpan={4} message="Không tìm thấy học sinh phù hợp" />
                 ) : null}
                 {!isRosterLoading ? filteredStudents.map((student, index) => (
                   <tr

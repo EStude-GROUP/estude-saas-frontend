@@ -52,12 +52,13 @@ test('create-course selector can choose the 101st teacher from page two',async t
   '@/components/ui/debounced-search-input':{DebouncedSearchInput:()=>null},
   './course-offering-import':{CourseOfferingImportModal:()=>null},
   './course-offering-copy':{CourseOfferingCopyModal:()=>null},
+  './workbook-tools':{ExportExcelButton:()=>null,WorkbookImportModal:()=>null},
   '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,simple('div')])),
   '@/components/ui/data-table-footer':{DataTableFooter:()=>null},
   '@/lib/search-keyword':{matchesSearchKeyword:()=>true,normalizeSearchKeyword:()=>''},
   '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',isActive:true}],getSubjects:async()=>[{id:'subject',isActive:true}],getGradeLevels:async()=>[]}},
   '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':api,
-  '@/lib/course-offering-api':{courseOfferingApi:{page:async()=>({items:[],total:0,offset:0,limit:20}),readiness:async()=>({dbPrepared:true})}},
+  '@/lib/course-offering-api':{courseExportPath:()=>'',courseOfferingApi:{page:async()=>({items:[],total:0,offset:0,limit:20}),readiness:async()=>({dbPrepared:true})}},
  };
  const {CourseOfferingPanel}=load('components/admin/course-offering-panel.tsx',overrides);
  let ui;

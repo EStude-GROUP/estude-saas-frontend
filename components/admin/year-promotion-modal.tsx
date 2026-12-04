@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarClock, LoaderCircle, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, CalendarClock, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { DateInput } from "@/components/ui/date-range-picker";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
 import { academicDataService } from "@/lib/assessment-api";
 import { ApiError } from "@/lib/auth-api";
-import type { AcademicYear, PromotionPlan, PromotionResult, YearPromotion } from "@/types/assessment";
+import type { AcademicYear, PromotionClass, PromotionPlan, PromotionResult, YearPromotion } from "@/types/assessment";
 
 const message = (cause: unknown, fallback: string) => (cause instanceof ApiError ? cause.message : fallback);
 const moment = (value: string) => new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
@@ -17,21 +17,53 @@ const moment = (value: string) => new Date(value).toLocaleString("vi-VN", { date
 const localInput = (value: Date) => new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const emptyPlan = (sourceYearId: string): PromotionPlan => ({ sourceYearId, name: "", startsAt: "", endsAt: "", terms: [{ startsAt: "", endsAt: "" }, { startsAt: "", endsAt: "" }] });
 
-function ResultView({ result, done }: { result: PromotionResult; done: boolean }) {
-  return <div className="rounded-xl border border-slate-200 p-3 text-sm">
-    <p className="font-bold text-slate-900">
-      {done ? "Đã chuyển" : "Sẽ chuyển"} {result.movedStudents} học sinh · {done ? "đã tạo" : "sẽ tạo"} {result.createdClasses} lớp · {result.graduatedStudents} học sinh khối cuối · {result.skippedStudents} học sinh không được chuyển
-    </p>
-    {result.yearExists && <p className="mt-1 text-xs text-amber-700">Dùng năm học {result.plan.name} đã có sẵn, giữ nguyên lịch của năm đó.</p>}
-    <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto border-t border-slate-100 pt-2 text-xs">
-      {!result.classes.length && <li className="text-slate-500">Năm học này chưa có lớp.</li>}
-      {result.classes.map((item, index) => <li key={`${item.fromName}-${index}`} className={item.action === "SKIP" ? "text-rose-700" : "text-slate-700"}>
-        <b>{item.fromName}</b>
-        {item.action === "PROMOTE" ? ` → ${item.toName}: ${item.moved} học sinh` : item.action === "GRADUATE" ? `: khối cuối, ${item.students} học sinh không xếp lớp mới` : `: bỏ qua ${item.students} học sinh (${item.reason})`}
-        {item.alreadyPlaced > 0 && ` · ${item.alreadyPlaced} đã có lớp`}
-        {item.inactive > 0 && ` · ${item.inactive} tài khoản ngừng hoạt động`}
+function Stat({ value, label, tone = "text-slate-900" }: { value: number; label: string; tone?: string }) {
+  return <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+    <p className={`text-2xl font-extrabold tabular-nums leading-7 ${tone}`}>{value.toLocaleString("vi-VN")}</p>
+    <p className="mt-0.5 text-xs text-slate-500">{label}</p>
+  </div>;
+}
+
+function Group({ title, items, detail }: { title: string; items: PromotionClass[]; detail: (item: PromotionClass) => ReactNode }) {
+  if (!items.length) return null;
+  return <section aria-label={title}>
+    <h4 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">{title} · {items.length} lớp</h4>
+    <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {items.map((item, index) => <li key={`${item.fromName}-${index}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm">
+        {detail(item)}
+        {(item.alreadyPlaced > 0 || item.inactive > 0) && <p className="w-full text-xs text-amber-700">
+          {[item.alreadyPlaced > 0 && `${item.alreadyPlaced} học sinh đã có lớp`, item.inactive > 0 && `${item.inactive} tài khoản ngừng hoạt động`].filter(Boolean).join(" · ")}
+        </p>}
       </li>)}
     </ul>
+  </section>;
+}
+
+function ResultView({ result, done }: { result: PromotionResult; done: boolean }) {
+  const of = (action: PromotionClass["action"]) => result.classes.filter((item) => item.action === action);
+  const count = (value: number) => <span className="shrink-0 tabular-nums text-slate-600">{value} học sinh</span>;
+  const name = (value: string) => <b className="min-w-14 text-slate-900">{value}</b>;
+  return <div className="space-y-3">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <Stat value={result.movedStudents} label={done ? "Học sinh đã chuyển" : "Học sinh sẽ chuyển"} tone="text-brand-700" />
+      <Stat value={result.createdClasses} label={done ? "Lớp đã tạo" : "Lớp sẽ tạo"} />
+      <Stat value={result.graduatedStudents} label="Học sinh khối cuối" />
+      <Stat value={result.skippedStudents} label="Không được chuyển" tone={result.skippedStudents ? "text-rose-600" : "text-slate-400"} />
+    </div>
+    {result.yearExists && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Dùng năm học {result.plan.name} đã có sẵn, giữ nguyên lịch của năm đó.</p>}
+    {!result.classes.length && <p className="text-sm text-slate-500">Năm học này chưa có lớp.</p>}
+    <Group title="Không được chuyển" items={of("SKIP")} detail={(item) => <>
+      <span className="flex min-w-0 items-center gap-2">{name(item.fromName)}<span className="text-rose-700">{item.reason}</span></span>
+      {count(item.students)}
+    </>} />
+    <Group title="Lên lớp" items={of("PROMOTE")} detail={(item) => <>
+      <span className="flex items-center gap-2">{name(item.fromName)}<ArrowRight aria-label="sang" className="size-4 text-slate-400" /><b className="text-brand-700">{item.toName}</b></span>
+      {count(item.moved)}
+    </>} />
+    <Group title="Khối cuối, không xếp lớp mới" items={of("GRADUATE")} detail={(item) => <>
+      {name(item.fromName)}
+      {count(item.students)}
+    </>} />
   </div>;
 }
 
@@ -123,6 +155,7 @@ export function YearPromotionModal({ year, onClose }: { year: AcademicYear; onCl
             </div>
             <DateInput label="Thời điểm chạy" type="datetime-local" value={runAt} onChange={(event) => { setNotice(""); setRunAt(event.target.value); }} />
           </fieldset>
+          {preview && !runAt && <p className="text-xs text-slate-500">Chọn thời điểm chạy để bật nút “Hẹn giờ”.</p>}
           {preview ? <ResultView result={preview} done={false} /> : !busy && <p className="text-sm text-slate-500">Bấm “Xem trước” để kiểm tra trước khi hẹn giờ.</p>}
         </>}
       </div>

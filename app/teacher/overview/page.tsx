@@ -3,7 +3,7 @@ import { RoleGate } from "@/components/auth/role-gate";
 import { TeacherOverviewPage } from "@/components/teacher/teacher-overview-page";
 
 export const metadata: Metadata = {
-  title: "Tổng quan giảng viên",
+  title: "Tổng quan giáo viên",
   description: "Việc cần xử lý và kết quả học tập của các lớp phụ trách.",
 };
 

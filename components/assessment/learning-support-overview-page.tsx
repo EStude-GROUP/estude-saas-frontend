@@ -177,7 +177,7 @@ export function LearningSupportOverviewPage() {
               />
               <Stat
                 icon={BookOpenCheck}
-                label={hasDateFilter ? "Lớp môn học có dữ liệu" : "Lớp môn học theo dõi"}
+                label={hasDateFilter ? "Môn học theo lớp có dữ liệu" : "Môn học theo lớp đang theo dõi"}
                 value={overview.totals.scopeCount}
                 tone="indigo"
               />
@@ -220,7 +220,7 @@ export function LearningSupportOverviewPage() {
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-1 pt-3 text-xs text-slate-500">
                 <span>
-                  Hiển thị <strong className="text-slate-700">{shownScopeCount} lớp môn học</strong> trong{" "}
+                  Hiển thị <strong className="text-slate-700">{shownScopeCount} môn học theo lớp</strong> trong{" "}
                   <strong className="text-slate-700">{classes.length} lớp</strong>
                 </span>
                 <span>
@@ -246,7 +246,7 @@ export function LearningSupportOverviewPage() {
                         <div className="min-w-0">
                           <h2 className="truncate font-black text-slate-900">{schoolClass.name}</h2>
                           <p className="text-xs text-slate-500">
-                            {schoolClass.code} · {schoolClass.scopes.length} lớp môn học
+                            {schoolClass.code} · {schoolClass.scopes.length} môn học theo lớp
                           </p>
                         </div>
                       </div>
@@ -279,7 +279,7 @@ export function LearningSupportOverviewPage() {
               </div>
             )}
             <p className="px-1 text-xs text-slate-500">
-              Số lượt cần hỗ trợ được cộng theo từng lớp môn học, học kỳ và nhóm; một học sinh có thể xuất hiện nhiều lần.
+              Số lượt cần hỗ trợ được cộng theo từng môn học theo lớp, học kỳ và nhóm; một học sinh có thể xuất hiện nhiều lần.
             </p>
           </>
         ) : null}

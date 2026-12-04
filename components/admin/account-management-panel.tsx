@@ -35,10 +35,11 @@ import {
   TableHeader,
   TableLoadingBarRow,
 } from "@/components/ui/data-table";
+import { BulkAccountBar, useAccountSelection, useCanBulkAccounts } from "@/components/admin/bulk-account-actions";
 import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
-import { CustomSelect, Input, FileInput } from "@/components/ui/form-control";
+import { Checkbox, CustomSelect, Input, FileInput } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { usePermissions } from "@/context/permissions-context";
@@ -157,6 +158,9 @@ export function AccountManagementPanel() {
   const [newRole, setNewRole] = useState<CreateRole>("TEACHER");
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState("");
+
+  const selection = useAccountSelection(`${roleFilter}|${submittedSearch}|${statusFilter}|${createdFrom}|${createdTo}`);
+  const canBulk = useCanBulkAccounts();
 
   const buildQuery = useCallback(
     (withPagination = true) => {
@@ -605,6 +609,8 @@ export function AccountManagementPanel() {
  />
       </div>
 
+      <BulkAccountBar users={selection.users} onClear={selection.clear} onChanged={() => void loadUsers()} />
+
       <section className="mt-2 flex min-h-0 shrink flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
         {listError ? (
           <p className="m-4 flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
@@ -616,6 +622,7 @@ export function AccountManagementPanel() {
           <Table className="min-w-[1250px]">
             <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
               <tr>
+                {canBulk && <TableHead className="w-12 text-center"><Checkbox type="checkbox" aria-label="Chọn tất cả tài khoản trên trang này" checked={selection.pageChecked(users)} onChange={() => selection.togglePage(users)} /></TableHead>}
                 <TableHead className="w-14 text-center">#</TableHead>
                 <TableHead>Họ và tên</TableHead>
                 <TableHead>Tên tài khoản</TableHead>
@@ -628,9 +635,9 @@ export function AccountManagementPanel() {
               </tr>
             </TableHeader>
             <TableBody>
-              {isLoading ? <TableLoadingBarRow colSpan={9} /> : null}
+              {isLoading ? <TableLoadingBarRow colSpan={canBulk ? 10 : 9} /> : null}
               {!isLoading && users.length === 0 ? (
-                <TableEmptyRow colSpan={9} />
+                <TableEmptyRow colSpan={canBulk ? 10 : 9} />
               ) : (
                 users.map((user, index) => (
                   <tr key={user.id}
@@ -647,6 +654,11 @@ export function AccountManagementPanel() {
                         openUserDetails(user);
                       }
                     }}>
+                    {canBulk && <TableCell className="text-center">
+                      <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
+                        {selection.selectable(user) && <Checkbox type="checkbox" aria-label={`Chọn ${user.fullName}`} checked={selection.has(user.id)} onChange={() => selection.toggle(user)} />}
+                      </span>
+                    </TableCell>}
                     <TableCell className="text-center text-xs text-slate-400">
                       {(page - 1) * limit + index + 1}
                     </TableCell>

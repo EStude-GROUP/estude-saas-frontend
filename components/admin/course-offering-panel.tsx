@@ -10,6 +10,7 @@ import { Ban, Copy, Eye, LoaderCircle, Pencil, Play, Plus, Square, Upload } from
 import { CourseOfferingEditor } from "./course-offering-editor";
 import { CourseOfferingDetails } from "./course-offering-details";
 import { CourseOfferingImportModal } from "./course-offering-import";
+import { ExportExcelButton, WorkbookImportModal } from "./workbook-tools";
 import { CourseOfferingCopyModal } from "./course-offering-copy";
 import { defaultGradePolicy, validGradePolicy, GradebookPolicyFields } from "./gradebook-policy-fields";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { academicDataService } from "@/lib/assessment-api";
 import { ApiError } from "@/lib/auth-api";
 import { courseCalendarFilters } from "@/lib/academic-calendar";
-import { courseOfferingApi, maxBulkCourses, type CourseBulkResult, type CourseMembers, type CourseOffering, type CourseOfferingFilter, type CourseStatus, type CourseTeacherRole } from "@/lib/course-offering-api";
+import { courseExportPath, courseOfferingApi, maxBulkCourses, type CourseBulkResult, type CourseMembers, type CourseOffering, type CourseOfferingFilter, type CourseStatus, type CourseTeacherRole } from "@/lib/course-offering-api";
 import type { AcademicYear, ClassRoster, GradeLevel, SchoolClass, Subject, Term } from "@/types/assessment";
 import { loadAccountDirectory } from "@/lib/account-directory";
 import type { User } from "@/types/auth";
@@ -52,6 +53,7 @@ export function CourseOfferingPanel() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filtersReady, setFiltersReady] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [teacherImportOpen, setTeacherImportOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   // Chosen courses with their status; kept across pages, cleared with the filter.
   const [checked, setChecked] = useState<Record<string, CourseStatus>>({});
@@ -120,6 +122,7 @@ export function CourseOfferingPanel() {
       return next;
     });
   }
+  const openTerms = terms.filter((term) => !term.deletedAt && (term.status === "ACTIVE" || term.status === "UPCOMING"));
   const filterClasses = useMemo(() => classes.filter((row) => !row.deletedAt && (!yearFilter || row.academicYearId === yearFilter)), [classes, yearFilter]);
   useEffect(() => {
     const filters = courseCalendarFilters(window.location.search);
@@ -302,7 +305,7 @@ export function CourseOfferingPanel() {
  defineToolbarFilter({ id: "status", label: "Trạng thái", width: 180, active: Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={statusFilterOptions} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo trạng thái" onValueChange={onChange} />) })
  ]}
 
- actions={<div className="flex shrink-0 gap-2"><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setCopyOpen(true)}><Copy className="size-4" />Sao chép học kỳ</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setImportOpen(true)}><Upload className="size-4" />Import Excel</Button><Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button></div>}
+ actions={<div className="flex shrink-0 flex-wrap justify-end gap-2"><ExportExcelButton permission="course_offerings.read" path={() => courseExportPath(filter)} filename="mon-hoc-theo-lop.xlsx" /><Button permission="course_offerings.assign" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setTeacherImportOpen(true)}><Upload className="size-4" />Import phân công</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setCopyOpen(true)}><Copy className="size-4" />Sao chép học kỳ</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setImportOpen(true)}><Upload className="size-4" />Import Excel</Button><Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button></div>}
  />
     </div>
 
@@ -429,6 +432,12 @@ export function CourseOfferingPanel() {
       setMessage(`Đã import ${result.createdCount} môn học theo lớp`);
       refresh();
     }} />
+    <WorkbookImportModal open={teacherImportOpen} title="Import phân công giảng dạy" description="Gán giáo viên cho các môn đã có trong một học kỳ từ tệp Excel." permission="course_offerings.assign"
+      scope={{ field: "termId", label: "Học kỳ", options: openTerms.map((term) => ({ value: term.id, label: `${term.name} · ${years.find((year) => year.id === term.academicYearId)?.name ?? ""}` })), initial: openTerms.find((term) => term.status === "ACTIVE")?.id ?? openTerms[0]?.id ?? "" }}
+      notes={<><p><b>Trang PHAN_CONG</b>: CLASS_CODE, SUBJECT_CODE (bắt buộc), PRIMARY_TEACHER, CO_TEACHERS (tên tài khoản, cách nhau bằng dấu phẩy).</p><p className="mt-1">Chỉ gán cho môn đã được tạo cho lớp. Mỗi dòng được áp dụng trọn vẹn hoặc không áp dụng; dòng lỗi được báo lại.</p></>}
+      templatePath="/course-offerings/teacher-import-template" templateName="mau-phan-cong-giang-day.xlsx" uploadPath="/course-offerings/import-teachers"
+      summary={(result) => `Đã phân công ${result.assignedCount ?? 0}/${result.totalRows} dòng, ${result.skippedCount ?? 0} dòng không có gì thay đổi.`}
+      onClose={() => setTeacherImportOpen(false)} onImported={refresh} />
     <ConfirmationDialog open={Boolean(cancelTarget)} title="Hủy môn học bản nháp" onClose={() => setCancelTarget(null)} onConfirm={() => void cancelDraft()} loading={busy} confirmVariant="danger" confirmLabel="Hủy bản nháp" cancelLabel="Giữ lại">
       <p>Môn học <b>{cancelTarget?.displayName}</b> sẽ chuyển sang trạng thái <b>Đã hủy</b>, không còn hiển thị với giáo viên và học sinh. Lịch sử thao tác vẫn được giữ lại.</p>
       <p className="mt-2 text-xs text-slate-500">Chỉ hủy được khi môn chưa có nội dung, bài tập, bài kiểm tra hoặc điểm.</p>

@@ -70,7 +70,7 @@ test("teacher with multiple courses can choose a course and open its session edi
  t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow;});
  const createButton=()=>ui.root.findAllByType("button").find(node=>node.children.includes("Tạo buổi học"));
  assert.equal(createButton().props.disabled,true);
- const selector=ui.root.findByProps({"aria-label":"Lớp môn học của buổi học online"});
+ const selector=ui.root.findByProps({"aria-label":"Môn học theo lớp của buổi học online"});
  assert.equal(selector.findAllByType("option").length,3);
  await act(async()=>{selector.props.onChange({target:{value:"history"}});await new Promise(setImmediate);});
  assert.deepEqual(calls.at(-1),["teacher","history"]);

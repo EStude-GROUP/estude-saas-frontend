@@ -438,7 +438,7 @@ function CourseOverview({ course, examCount, completedExamCount, availableExamCo
         </section>
         <div className="space-y-4">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <h2 className="text-base font-black text-slate-950">Giảng viên phụ trách</h2>
+            <h2 className="text-base font-black text-slate-950">Giáo viên phụ trách</h2>
             <div className="mt-4 flex items-center gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-black text-white">{course.teacher.fullName.trim().split(/\s+/).at(-1)?.charAt(0).toUpperCase() ?? "GV"}</span>
               <div className="min-w-0"><p className="truncate font-bold text-slate-900">{course.teacher.fullName}</p><p className="mt-0.5 truncate text-xs text-slate-500">{course.teacher.accountName}</p></div>

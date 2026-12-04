@@ -38,7 +38,7 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
   const roleName = role === "ADMIN"
     ? "quản trị viên"
     : role === "TEACHER"
-      ? "giảng viên"
+      ? "giáo viên"
       : role === "PARENT"
         ? "phụ huynh"
         : "học sinh";
@@ -121,7 +121,7 @@ export function StaffLoginForm({ role }: { role: UserRole }) {
               {role === "ADMIN"
                 ? "Đăng nhập Admin"
                 : role === "TEACHER"
-                  ? "Đăng nhập Giảng viên"
+                  ? "Đăng nhập Giáo viên"
                   : role === "PARENT"
                     ? "Đăng nhập Phụ huynh"
                     : "Đăng nhập cho học sinh"}

@@ -150,8 +150,8 @@ function GrowthChart({ data }: { data: DashboardOverview["growth"] }) {
           <h2 className="text-lg font-semibold tracking-tight text-slate-600">Người dùng mới</h2>
         </div>
         <div className="flex items-center gap-4 text-xs font-semibold text-slate-500">
-          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-600" /> Học viên</span>
-          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-400" /> Giảng viên</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-600" /> Học sinh</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-400" /> Giáo viên</span>
         </div>
       </div>
       <div className="mt-5 grid h-40 grid-cols-6 items-end gap-3 border-b border-brand-100 bg-[linear-gradient(to_bottom,transparent_32%,rgb(var(--brand-50,239_246_255))_33%,transparent_34%,transparent_65%,rgb(var(--brand-50,239_246_255))_66%,transparent_67%)] px-1 sm:gap-5">
@@ -161,7 +161,7 @@ function GrowthChart({ data }: { data: DashboardOverview["growth"] }) {
           return (
             <div key={item.label} className="flex h-full min-w-0 flex-col items-center justify-end">
               <div className="mb-1.5 text-[11px] font-black text-brand-700">{item.students + item.teachers}</div>
-              <div className="flex w-full max-w-10 flex-col-reverse overflow-hidden rounded-t-md bg-brand-50" title={`${item.students} học viên, ${item.teachers} giảng viên`}>
+              <div className="flex w-full max-w-10 flex-col-reverse overflow-hidden rounded-t-md bg-brand-50" title={`${item.students} học sinh, ${item.teachers} giáo viên`}>
                 <div className="bg-brand-600" style={{ height: `${studentHeight}px` }} />
                 <div className="bg-brand-400" style={{ height: `${teacherHeight}px` }} />
               </div>
@@ -214,7 +214,7 @@ function CoveragePanel({ items, isAdmin, onOpen }: { items: DashboardOverview["c
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-left">
             <thead className="bg-slate-50 text-[11px] font-black uppercase tracking-wider text-slate-400">
-              <tr><th className="px-6 py-3">Lớp / môn học</th><th className="px-4 py-3 text-center">Học viên</th><th className="px-6 py-3 text-right">{isAdmin ? "Phân công" : "Trạng thái"}</th></tr>
+              <tr><th className="px-6 py-3">Lớp / môn học</th><th className="px-4 py-3 text-center">Học sinh</th><th className="px-6 py-3 text-right">{isAdmin ? "Phân công" : "Trạng thái"}</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (

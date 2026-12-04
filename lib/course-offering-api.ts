@@ -74,6 +74,9 @@ function pageQuery(filter: CourseOfferingFilter, offset: number, limit: number) 
   return params.toString();
 }
 
+/** The Excel export takes the same filters as the list. */
+export const courseExportPath = (filter: CourseOfferingFilter) => `/course-offerings/export?${pageQuery(filter, 0, 500)}`;
+
 const path = (id: string) => `/course-offerings/${encodeURIComponent(id)}`;
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 

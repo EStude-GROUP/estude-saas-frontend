@@ -38,6 +38,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
    Textarea:({label,...p})=>React.createElement('textarea',{'aria-label':label,...p}),
    Checkbox:p=>React.createElement('input',{type:'checkbox',...p}),
   },
+  './workbook-tools':{ExportExcelButton:({path})=>React.createElement('button',{'data-export':path()}),WorkbookImportModal:({open,title})=>open?React.createElement('section',{'aria-label':title}):null},
   './course-offering-copy':{CourseOfferingCopyModal:({open})=>open?React.createElement('section',{'aria-label':'copy'}):null},
   '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,k==='TableEmptyRow'?({message})=>React.createElement('p',null,message):simple('div')])),
   '@/components/ui/table-scroll-area':{TableScrollArea:simple('div')},
@@ -50,7 +51,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
    cancelDraft:async(id,reason)=>{cancels.push({id,reason});},
    listAll:async()=>allRows??rows,
    bulkStatus:async(action,ids)=>{bulks.push({action,ids});return{changedCount:ids.length-1,skippedCount:0,errors:[{courseId:ids[0],name:'Môn lỗi',message:'Cần phân công giáo viên chính'}]};},
-  },maxBulkCourses:2},
+  },maxBulkCourses:2,courseExportPath:filter=>`export:${filter.classId??''}`},
  };
  const {CourseOfferingPanel}=load('components/admin/course-offering-panel.tsx',mocks);
  let ui;await act(async()=>{ui=create(React.createElement(CourseOfferingPanel));await flush();});
