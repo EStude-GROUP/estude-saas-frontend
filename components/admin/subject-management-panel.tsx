@@ -27,7 +27,7 @@ import {
   TableLoadingBarRow,
 } from "@/components/ui/data-table";
 import { DataTableFooter } from "@/components/ui/data-table-footer";
-import { CustomSelect, Input, FileInput } from "@/components/ui/form-control";
+import { CustomSelect, Input, FileInput, Textarea } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
 import { useActionNotification } from "@/components/ui/action-notification";
 import { academicDataService } from "@/lib/assessment-api";
@@ -491,8 +491,10 @@ export function SubjectManagementPanel() {
               setForm({ ...form, vietnameseName: event.target.value })
             }
           />
-          <Input
+          <Textarea
             label="Mô tả"
+            rows={5}
+            placeholder="Nhập mô tả môn học..."
             value={form.description}
             onChange={(event) =>
               setForm({ ...form, description: event.target.value })

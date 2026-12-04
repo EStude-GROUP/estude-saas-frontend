@@ -7,8 +7,9 @@ const { create, act } = require('react-test-renderer');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 const flush = () => new Promise(setImmediate);
 const sample = role => ({ id: `id-${role}`, fullName: `Fixture ${role}`, accountName: `fixture-${role.toLowerCase()}`, role, status: 'ACTIVE', createdAt: null, lastLoginAt: null });
-async function setup(t, component, { users = [], role = 'STUDENT', editId = '', detail, allowed = true } = {}) {
-  const pushes = [], replaces = [], requests = [];
+async function setup(t, component, { users = [], role = 'STUDENT', editId = '', detail, allowed = true, exportBlob = async () => new Blob(["fixture"]) } = {}) {
+  const pushes = [], replaces = [], requests = [], exports = [];
+  const Toolbar = props => React.createElement("div", { "data-toolbar": true }, props.search, props.actions);
   const router = { push: href => pushes.push(href), replace: href => replaces.push(href) };
   const query = new URLSearchParams(editId ? { editUser: editId } : {});
   const filename = path.resolve(`components/admin/${component}.tsx`), loaded = new Module(filename, module);
@@ -19,7 +20,7 @@ async function setup(t, component, { users = [], role = 'STUDENT', editId = '', 
     '@/lib/portal-navigation': { useRouter: () => router, useSearchParams: () => query },
     '@/context/permissions-context': { usePermissions: () => ({ can: () => allowed }) },
     '@/components/ui/action-notification': { useActionNotification: () => ({ notify() {} }) },
-    '@/lib/auth-api': { ApiError: class ApiError extends Error {}, authenticatedRequest: async (url, options) => {
+    '@/lib/auth-api': { authenticatedBlobRequest: async url => { exports.push(url); return exportBlob(); }, ApiError: class ApiError extends Error {}, authenticatedRequest: async (url, options) => {
       requests.push([url, options]);
       if (url.startsWith('/users?')) return { items: users, meta: { total: users.length, totalPages: 1 } };
       if (detail && url === `/users/${encodeURIComponent(editId)}`) {
@@ -30,14 +31,14 @@ async function setup(t, component, { users = [], role = 'STUDENT', editId = '', 
     } },
     '@/components/ui/form-control': { Input, CustomSelect: () => null, FileInput: () => null },
     '@/components/ui/date-range-picker': { DateRangePicker: () => null, DateInput: Input },
-    '@/components/ui/responsive-filter-toolbar': { defineToolbarFilter: value => value, ResponsiveFilterToolbar: () => null },
+    '@/components/ui/responsive-filter-toolbar': { defineToolbarFilter: value => value, ResponsiveFilterToolbar: Toolbar },
     '@/components/ui/debounced-search-input': { DebouncedSearchInput: () => null },
     '@/components/ui/data-table-footer': { DataTableFooter: () => null },
     '@/components/admin/audit-actor': { AuditActor: () => null },
     '@/components/ui/table-scroll-area': { TableScrollArea: ({ children }) => React.createElement('div', null, children) },
     '@/components/ui/confirmation-dialog': { ConfirmationDialog: () => null },
     '@/components/ui/modal': { Modal: ({ open, title, children }) => open ? React.createElement('section', { 'aria-label': title }, children) : null },
-    '@/components/ui/button': { Button: ({ permission, children, ...props }) => { void permission; return React.createElement('button', props, children); } },
+    '@/components/ui/button': { Button: ({ permission, children, ...props }) => { if (permission && !allowed) return null; return React.createElement('button', props, children); } },
     './account-password-reset-panel': { AccountPasswordResetPanel: () => null },
   };
   loaded.require = id => Object.hasOwn(mocks, id) ? mocks[id] : original(id);
@@ -47,7 +48,7 @@ async function setup(t, component, { users = [], role = 'STUDENT', editId = '', 
   const Component = loaded.exports[component === 'account-management-panel' ? 'AccountManagementPanel' : 'UserManagementPanel'];
   let view; await act(async () => { view = create(React.createElement(Component, { role })); await flush(); });
   t.after(async () => act(async () => view.unmount()));
-  return { view, pushes, replaces, requests };
+  return { view, pushes, replaces, requests, exports, toolbar: () => view.root.findByType(Toolbar).props };
 }
 for (const [role, directory] of [['STUDENT', 'students'], ['TEACHER', 'teachers'], ['PARENT', 'parents']]) {
   test(`clicking a ${role} account opens its full profile editor`, async t => {
@@ -123,3 +124,61 @@ for (const role of ['STUDENT', 'TEACHER', 'PARENT']) {
     assert.equal(province().props.value, '');
   });
 }
+
+function downloads(t) {
+  const writes = [], revoked = [];
+  const previous = global.document;
+  global.document = { ...previous, body: { appendChild() {} }, createElement: () => {
+    const anchor = { click() { writes.push({ href: anchor.href, name: anchor.download }); }, remove() {} };
+    return anchor;
+  } };
+  t.after(() => { global.document = previous; });
+  t.mock.method(URL, 'createObjectURL', () => 'blob:fixture');
+  t.mock.method(URL, 'revokeObjectURL', url => revoked.push(url));
+  return { writes, revoked };
+}
+for (const [role, filename] of [['TEACHER','giao-vien'],['STUDENT','hoc-sinh'],['PARENT','phu-huynh']]) {
+  test(`${role} exports all filtered rows with its own role and filename`, async t => {
+    const output = downloads(t), f = await setup(t, 'user-management-panel', { role });
+    const search = () => f.view.root.findByProps({ placeholder: 'Tìm theo họ tên hoặc mã người dùng' });
+    await act(async () => { search().props.onValueChange('Unsubmitted draft'); search().props.onSearch('Fixture & name'); });
+    await act(async () => {
+      f.toolbar().filters.find(filter => filter.id === 'status').onChange('ACTIVE');
+      f.toolbar().filters.find(filter => filter.id === 'dates').onChange({ from:'2026-01-01', to:'2026-12-04' });
+    });
+    const button = f.view.root.findAllByType('button').find(node => node.children.includes('Xuất Excel'));
+    await act(async () => { button.props.onClick(); await flush(); });
+    assert.equal(f.exports.length, 1);
+    const query = new URL(f.exports[0], 'http://fixture').searchParams;
+    assert.equal(query.get('role'), role);
+    assert.equal(query.get('search'), 'Fixture & name');
+    assert.equal(query.get('status'), 'ACTIVE');
+    assert.equal(query.get('createdFrom'), '2026-01-01');
+    assert.equal(query.get('createdTo'), '2026-12-04');
+    assert.equal(query.has('page'), false); assert.equal(query.has('limit'), false);
+    assert.deepEqual(output.writes, [{ href:'blob:fixture', name:`danh-sach-${filename}.xlsx` }]);
+    assert.deepEqual(output.revoked, ['blob:fixture']);
+  });
+}
+test('export requires permission and a pending download disables repeated requests', async t => {
+  downloads(t);
+  const denied = await setup(t, 'user-management-panel', {allowed:false});
+  assert.equal(denied.view.root.findAllByType('button').some(node => node.children.includes('Xuất Excel')),false);
+  assert.equal(denied.exports.length,0);
+  let finish;
+  const f = await setup(t,'user-management-panel',{exportBlob:()=>new Promise(resolve=>{finish=resolve;})});
+  await act(async()=>{f.view.root.findAllByType('button').find(node=>node.children.includes('Xuất Excel')).props.onClick();});
+  const pending=f.view.root.findAllByType('button').find(node=>node.children.includes('Đang xuất...'));
+  assert.equal(pending.props.disabled,true);
+  await act(async()=>{pending.props.onClick();});assert.equal(f.exports.length,1);
+  await act(async()=>{finish(new Blob(['fixture']));await flush();});
+  assert.ok(f.view.root.findAllByType('button').some(node=>node.children.includes('Xuất Excel')&&!node.props.disabled));
+});
+test('export failure keeps filters and displays an error without downloading', async t => {
+  const output=downloads(t), f=await setup(t,'user-management-panel',{exportBlob:async()=>{throw new Error('network failure');}});
+  await act(async()=>f.toolbar().filters.find(filter=>filter.id==='status').onChange('LOCKED'));
+  await act(async()=>{f.view.root.findAllByType('button').find(node=>node.children.includes('Xuất Excel')).props.onClick();await flush();});
+  assert.match(JSON.stringify(f.view.toJSON()),/Không thể xuất Excel danh sách học sinh/);
+  assert.equal(f.toolbar().filters.find(filter=>filter.id==='status').value,'LOCKED');
+  assert.equal(output.writes.length,0);
+});

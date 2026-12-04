@@ -7,7 +7,7 @@ import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/re
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "@/lib/portal-navigation";
 import { usePermissions } from "@/context/permissions-context";
-import { Eye, LoaderCircle, Pencil, XCircle } from "lucide-react";
+import { Download, Eye, LoaderCircle, Pencil, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AuditActor } from "@/components/admin/audit-actor";
 import {
@@ -24,7 +24,7 @@ import { DateRangePicker, DateInput } from "@/components/ui/date-range-picker";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
 import { CustomSelect, Input } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
-import { ApiError, authenticatedRequest } from "@/lib/auth-api";
+import { ApiError, authenticatedBlobRequest, authenticatedRequest } from "@/lib/auth-api";
 import { useActionNotification } from "@/components/ui/action-notification";
 import type { User, UserRole, UserStatus } from "@/types/auth";
 import type { UsersPage } from "@/types/users";
@@ -36,6 +36,12 @@ const roleLabels: Record<ManagedRole, string> = {
   TEACHER: "Giáo viên",
   STUDENT: "Học sinh",
   PARENT: "Phụ huynh",
+};
+
+const exportFileNames: Record<ManagedRole, string> = {
+  TEACHER: "danh-sach-giao-vien.xlsx",
+  STUDENT: "danh-sach-hoc-sinh.xlsx",
+  PARENT: "danh-sach-phu-huynh.xlsx",
 };
 
 const statusFilterOptions = [
@@ -139,6 +145,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const requestedEditId = searchParams.get("editUser");
   const { can } = usePermissions();
   const canEdit = can("accounts.update");
+  const canExport = can("accounts.export");
   const { notify } = useActionNotification();
   const [users, setUsers] = useState<User[]>([]);
   const [page, setPage] = useState(1);
@@ -151,6 +158,7 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [listError, setListError] = useState("");
   const [viewedUser, setViewedUser] = useState<User | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -167,10 +175,12 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
-  const buildQuery = useCallback(() => {
+  const buildQuery = useCallback((paginated = true) => {
     const params = new URLSearchParams();
-    params.set("page", String(page));
-    params.set("limit", String(limit));
+    if (paginated) {
+      params.set("page", String(page));
+      params.set("limit", String(limit));
+    }
     params.set("role", role);
     if (submittedSearch) params.set("search", submittedSearch);
     if (statusFilter) params.set("status", statusFilter);
@@ -205,6 +215,30 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
       setIsLoading(false);
     }
   }, [buildQuery]);
+
+  async function handleExport() {
+    if (!canExport || isExporting) return;
+    setIsExporting(true);
+    setListError("");
+    try {
+      const blob = await authenticatedBlobRequest(`/users/export?${buildQuery(false)}`);
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = exportFileNames[role];
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      setListError(getErrorMessage(error, `Không thể xuất Excel danh sách ${roleLabels[role].toLowerCase()}`));
+    } finally {
+      setIsExporting(false);
+    }
+  }
 
   useEffect(() => {
     void loadUsers();
@@ -343,7 +377,16 @@ export function UserManagementPanel({ role }: { role: ManagedRole }) {
             onChange={onChange}
           />) })
  ]}
-
+ actions={<Button
+            permission="accounts.export"
+            variant="outline"
+            className="!h-[42px] !rounded-lg"
+            disabled={isExporting}
+            onClick={() => void handleExport()}
+          >
+            {isExporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
+            {isExporting ? "Đang xuất..." : "Xuất Excel"}
+          </Button>}
  />
       </div>
 
