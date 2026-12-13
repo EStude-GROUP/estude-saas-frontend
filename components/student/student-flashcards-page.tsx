@@ -18,15 +18,18 @@ import type { FlashcardQueue, StudyCoachFlashcard } from "@/types/study-coach";
 
 
 
+import { advanceFlashcardQueue } from "@/lib/flashcard-session";
+
 const SESSION_KEY = "estude:study-coach:flashcards:v1";
 const RATINGS = [
-  { value: 1 as const, label: "Học lại", detail: "Không nhớ", tone: "border-rose-200 bg-rose-50 text-rose-700" },
-  { value: 2 as const, label: "Khó", detail: "Rất khó", tone: "border-amber-200 bg-amber-50 text-amber-700" },
+  { value: 1 as const, label: "Học lại", detail: "Ôn lại sau vài thẻ", tone: "border-rose-200 bg-rose-50 text-rose-700" },
+  { value: 2 as const, label: "Khó", detail: "Lặp lại trong phiên", tone: "border-amber-200 bg-amber-50 text-amber-700" },
   { value: 3 as const, label: "Tốt", detail: "Nhớ được", tone: "border-blue-200 bg-blue-50 text-brand-700" },
-  { value: 4 as const, label: "Dễ", detail: "Rất dễ", tone: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+  { value: 4 as const, label: "Dễ", detail: "Bỏ qua trong phiên, giãn lịch ôn", tone: "border-emerald-200 bg-emerald-50 text-emerald-700" },
 ];
 
 interface StoredSession {
+  attempts?: Record<string, number>;
   documentId?: string;
   mode?: "DUE" | "ALL";
   sessionEventId?: string;
@@ -52,6 +55,7 @@ export function StudentFlashcardsPage() {
   const [queue, setQueue] = useState<FlashcardQueue | null>(null);
   const [initialTotal, setInitialTotal] = useState(0);
   const [reviewed, setReviewed] = useState(0);
+  const [attempts, setAttempts] = useState<Record<string, number>>({});
   const [revealed, setRevealed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -95,6 +99,11 @@ export function StudentFlashcardsPage() {
         ) {
           const resumedSessionEventId = stored.sessionEventId ?? createSessionEventId();
           const byId = new Map(result.cards.map((card) => [card.id, card]));
+          // Reviewed-but-requeued cards are no longer in DUE; restore them by their stable IDs.
+          await Promise.all(stored.cardIds.filter((id) => !byId.has(id)).map(async (id) => {
+            try { byId.set(id, await studyCoachService.getFlashcard(id)); }
+            catch (cause) { if ((cause as { status?: number }).status !== 404) throw cause; }
+          }));
           const resumed = stored.cardIds.flatMap((id) => {
             const card = byId.get(id);
             return card ? [card] : [];
@@ -104,6 +113,7 @@ export function StudentFlashcardsPage() {
             stored.initialTotal - resumed.length,
           );
           setCards(resumed);
+          setAttempts(stored.attempts ?? {});
           setInitialTotal(stored.initialTotal);
           setReviewed(inferredReviewed);
           setSessionEventId(resumedSessionEventId);
@@ -111,6 +121,7 @@ export function StudentFlashcardsPage() {
         } else {
           const nextSessionEventId = createSessionEventId();
           setCards(result.cards);
+          setAttempts({});
           setInitialTotal(result.cards.length);
           setReviewed(0);
           setSessionEventId(nextSessionEventId);
@@ -158,8 +169,9 @@ export function StudentFlashcardsPage() {
     setPendingReview({ rating, clientEventId });
     try {
       await studyCoachService.reviewFlashcard(current.id, rating, clientEventId);
-      const nextCards = cards.slice(1);
-      const nextReviewed = reviewed + 1;
+      const next = advanceFlashcardQueue(cards, attempts, rating);
+      const nextCards = next.cards;
+      const nextReviewed = reviewed + (next.completed ? 1 : 0);
       if (!nextCards.length && documentId) {
         const completionEventId = sessionEventId || createSessionEventId();
         if (!sessionEventId) setSessionEventId(completionEventId);
@@ -171,6 +183,7 @@ export function StudentFlashcardsPage() {
         });
       }
       setCards(nextCards);
+      setAttempts(next.attempts);
       setReviewed(nextReviewed);
       setRevealed(false);
       setPendingReview(null);
@@ -183,6 +196,7 @@ export function StudentFlashcardsPage() {
               cardIds: nextCards.map((card) => card.id),
               initialTotal,
               reviewed: nextReviewed,
+              attempts: next.attempts,
             }
           : null,
       );
@@ -284,7 +298,8 @@ export function StudentFlashcardsPage() {
               <span className="text-xs text-slate-400">{current.document.name}</span>
             </div>
 
-            <p className="mt-8 text-xs font-black uppercase tracking-[0.14em] text-slate-400">Câu hỏi</p>
+            {attempts[current.id] ? <p className="mt-5 text-sm font-semibold text-amber-700">Ôn lại thẻ khó · đã gặp {attempts[current.id]}/3 lượt trong phiên</p> : null}
+          <p className="mt-8 text-xs font-black uppercase tracking-[0.14em] text-slate-400">Câu hỏi</p>
             <h2 className="mt-3 text-xl font-black leading-8 text-slate-950 sm:text-2xl">
               {current.front}
             </h2>

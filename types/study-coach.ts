@@ -57,6 +57,7 @@ export interface StudyCoachUploadSession {
 }
 
 export interface StudyCoachGenerationJob {
+  practiceKind?: "" | "FLASHCARDS" | "QUESTIONS";
   jobId: string;
   status: StudyCoachProcessingStatus;
   documentId: string;
@@ -279,6 +280,10 @@ export interface StudyCoachQuizResult {
     selectedOptionIndexes: number[];
     textAnswer: string | null;
     correctAnswers: string[];
+    correctOptionIndexes?: number[];
+    explanation?: string;
+    answerFeedback?: string;
+    sourceReferences?: FlashcardSourceReference[];
     score: number;
     maxScore: 1;
     type: StudyCoachQuizQuestionType;

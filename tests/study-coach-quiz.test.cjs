@@ -20,7 +20,7 @@ const questions = [
   { questionId: "q3", order: 3, type: "TRUE_FALSE", content: "True false question", options: [{ id: "a", label: "A", text: "Đúng" }, { id: "b", label: "B", text: "Sai" }], score: 1, maxScore: 1, conceptIds: [], sourceReferences: [], difficulty: "EASY", answerState: "UNANSWERED" },
 ];
 const attempt = () => ({ attemptId: "attempt", examId: "exam", status: "IN_PROGRESS", title: "Cell Quiz", documentId: "document", startedAt: new Date().toISOString(), totalQuestions: 3, answeredCount: 0, unansweredCount: 3, currentQuestionIndex: 0, questions, answers: [] });
-const result = { attemptId: "attempt", examId: "exam", status: "SUBMITTED", title: "Cell Quiz", submittedAt: new Date().toISOString(), durationSeconds: 12, idempotentReplay: false, totalQuestions: 3, correctCount: 2, incorrectCount: 0, unansweredCount: 1, percentage: 66.67, score: 2, maxScore: 3, questions: questions.map((question, index) => ({ ...question, isCorrect: index < 2, selectedOptionIndexes: index < 2 ? [0] : [], score: index < 2 ? 1 : 0 })) };
+const result = { attemptId: "attempt", examId: "exam", status: "SUBMITTED", title: "Cell Quiz", submittedAt: new Date().toISOString(), durationSeconds: 12, idempotentReplay: false, totalQuestions: 3, correctCount: 2, incorrectCount: 0, unansweredCount: 1, percentage: 66.67, score: 2, maxScore: 3, questions: questions.map((question, index) => ({ ...question, correctAnswers: [question.options[0].text], correctOptionIndexes: [0], explanation: "The source explains why this option is correct and the other options are not.", isCorrect: index < 2, selectedOptionIndexes: index < 2 ? [0] : [], score: index < 2 ? 1 : 0 })) };
 const historyItem = { attemptId: "history-attempt", examId: "exam", title: "Cell Quiz", document: quiz.document, submittedAt: new Date().toISOString(), totalQuestions: 3, answeredCount: 3, correctCount: 2, incorrectCount: 1, unansweredCount: 0, percentage: 66.67, durationSeconds: 12 };
 
 function loadStudyCoachApi(requests) {
@@ -220,4 +220,44 @@ test("shows completed attempts in history and opens a result only on request", a
   assert.match(ui.text(), /Hoàn thành bài luyện/);
   await act(async () => { ui.button("Trang bài luyện").props.onClick(); await flush(); });
   assert.match(ui.text(), /Làm bài mới/);
+});
+
+test("allows revisiting, changing and clearing a saved choice before submission", async (t) => {
+  const ui = await setup(t);
+  await act(async () => { ui.button("Cell Quiz").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Bắt đầu làm bài").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Alpha").props.onClick(); await flush(); });
+  const revisit = () => ui.renderer.root.findAllByType("button").find((item) => item.props["aria-label"]?.startsWith("Câu 1,"));
+  await act(async () => { revisit().props.onClick(); await flush(); });
+  assert.equal(ui.button("Alpha").props["aria-pressed"], true);
+  assert.equal(ui.button("Beta").props.disabled, false);
+  await act(async () => { ui.button("Beta").props.onClick(); await flush(); });
+  assert.deepEqual(ui.calls.answer.at(-1)[2], [1]);
+  await act(async () => { revisit().props.onClick(); await flush(); });
+  assert.equal(ui.button("Beta").props["aria-pressed"], true);
+  await act(async () => { ui.button("Xóa lựa chọn").props.onClick(); await flush(); });
+  assert.deepEqual(ui.calls.answer.at(-1)[2], []);
+  assert.equal(ui.button("Alpha").props["aria-pressed"], false);
+  assert.equal(ui.button("Beta").props["aria-pressed"], false);
+  assert.doesNotMatch(ui.text(), /Đáp án đúng|The source explains/);
+});
+
+test("saves unconfirmed drafts before final grading and displays selected and correct answers with reasons", async (t) => {
+  const order = [];
+  const ui = await setup(t, {
+    answer: (_attempt, questionId, selected) => { order.push(`answer:${questionId}`); return { questionId, selectedOptionIndexes: selected, textAnswer: null, progress: { answeredCount: 1, totalQuestions: 3 } }; },
+    submit: () => { order.push("submit"); return result; },
+  });
+  await act(async () => { ui.button("Cell Quiz").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Bắt đầu làm bài").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Bỏ qua / Câu tiếp").props.onClick(); await flush(); });
+  await act(async () => { ui.button("One").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Three").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Bỏ qua / Câu tiếp").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Nộp bài").props.onClick(); await flush(); });
+  assert.deepEqual(ui.calls.answer[0][2], [0, 2]);
+  assert.deepEqual(order, ["answer:q2", "submit"]);
+  assert.match(ui.text(), /Bạn chọn/);
+  assert.match(ui.text(), /Đáp án đúng/);
+  assert.match(ui.text(), /The source explains/);
 });

@@ -96,3 +96,42 @@ be completed without a backend extension:
 
 Prompt 09 should add browser/device E2E after the missing material/map/config read
 contracts and the Prompt 07 StudyAnalysis index migration are delivered.
+
+## Practice bank and review behavior (December 2026)
+
+- The material detail page on web and mobile offers **Tạo thêm flashcard** and
+  **Tạo thêm câu hỏi**. Each action queues a quota-controlled background job;
+  reopening the page restores its status. Existing content remains available.
+- The first generation targets broader topic coverage (up to 60 cards and 60
+  questions). Further batches target 20–30 items when supported by the source,
+  with a bank limit of 500 cards and 500 questions per material. Exact and near
+  duplicate wording is filtered across batches; prompts also exclude repeated
+  ideas. A batch with no accepted new content reports that outcome explicitly.
+- Backend migration `035_study_practice_generation.sql` adds supplemental jobs
+  and immutable practice batches. The original bundle, concepts, existing item
+  positions, review schedules and quiz snapshots remain unchanged. Apply tenant
+  migrations and deploy compatible API/worker binaries before releasing clients;
+  schema checks require coordinated backend rollout. No production migration is
+  performed as part of the source update.
+- A flashcard session takes up to 20 unique cards. **Học lại** returns after two
+  other cards, **Khó** after five (or earlier at the end of the queue). A difficult
+  card appears at most three times per session. **Tốt/Dễ** leave the session;
+  progress and session completion count unique completed cards, not repetitions.
+  Requeued cards and repetition counts survive local session restoration.
+- Server review intervals distinguish all four ratings from their first review:
+  Học lại = 1 minute, Khó = 10 minutes, Tốt = 1 day, Dễ = 4 days. Successful
+  subsequent reviews extend the interval. The explicit ALL mode intentionally
+  permits practice before the scheduled due date.
+- Quiz attempts use up to 30 questions, preferring unseen questions, then previous
+  mistakes, then less frequently/recently encountered correct questions. Each
+  attempt retains its own question snapshot when the bank grows.
+- Saved choices remain editable until submission; **Xóa lựa chọn** restores the
+  unanswered state. Final submission flushes all multi-select/text drafts before
+  grading, including cleared drafts. Failed saves must be retried before grading.
+- Answer keys, explanations and source references are exposed in the result only.
+  Results highlight selected and correct options and explain distractors. Stored
+  historical attempts recover explanations from their original question snapshot.
+
+Validation: backend `bash scripts/test-study-coach.sh` (isolated PostgreSQL +
+Redis, race detector), web `npm run test:study-coach`, and mobile coach scenarios
+in `tests/student-ui.test.cjs`, plus TypeScript checks for both clients.

@@ -59,6 +59,12 @@ export function uploadToAuthorizedUrl(
 }
 
 export const studyCoachService = {
+  getPracticeGeneration(materialId: string): Promise<StudyCoachGenerationJob | null> {
+    return authenticatedRequest(`/study-coach/materials/${encodeURIComponent(materialId)}/practice-generation`, { cache: "no-store" });
+  },
+  generatePractice(materialId: string, kind: "FLASHCARDS" | "QUESTIONS"): Promise<StudyCoachGenerationJob> {
+    return authenticatedRequest(`/study-coach/materials/${encodeURIComponent(materialId)}/practice-generation`, { method: "POST", body: JSON.stringify({ kind }) });
+  },
   getGenerationJob(jobId: string): Promise<StudyCoachGenerationJob> {
     return authenticatedRequest(`/study-coach/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
   },

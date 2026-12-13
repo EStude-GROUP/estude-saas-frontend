@@ -40,6 +40,8 @@ export const conceptImportanceLabels = {
 } as const;
 
 const publicFailureLabels: Record<string, string> = {
+  AI_QUOTA_EXCEEDED: "Hạn mức AI của trường chưa đủ để tạo thêm nội dung. Vui lòng liên hệ nhà trường; bộ hiện có vẫn học được.",
+  STUDY_NO_NEW_CONTENT: "Chưa tìm được nội dung mới đủ khác biệt từ tài liệu. Bạn có thể tiếp tục ôn bộ hiện có.",
   EMPTY_DOCUMENT: "Tài liệu không có nội dung văn bản để phân tích.",
   DOCUMENT_TOO_LARGE: "Nội dung tài liệu vượt giới hạn xử lý hiện tại.",
   INVALID_PDF: "Tệp PDF không hợp lệ hoặc không thể đọc.",

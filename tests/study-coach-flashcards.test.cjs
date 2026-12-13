@@ -189,7 +189,8 @@ test("keeps the card on network failure and retries with the same clientEventId"
   });
   assert.equal(ui.calls.length, 2);
   assert.equal(ui.calls[0].clientEventId, ui.calls[1].clientEventId);
-  assert.match(ui.text(), /Hoàn thành phiên học/);
+  assert.match(ui.text(), /Question one/);
+  assert.equal(ui.hasText("0/1 đã ôn"), true);
 });
 
 test("shows a retryable loading error and the empty queue state", async (t) => {
@@ -250,4 +251,24 @@ test("counts one completed flashcard session instead of individual cards", async
   assert.equal(ui.completions.length, 1);
   assert.equal(ui.completions[0].documentId, "document");
   assert.equal(ui.completions[0].reviewedCardCount, 1);
+});
+
+test("repeats forgotten cards with a bound and skips easy cards for the remainder of the session", async (t) => {
+  const ui = await setup(t, { materialId: "document", load: () => queue([flashcard("one"), flashcard("two")]) });
+  const rate = async (label) => {
+    await act(async () => { ui.button("Hiện đáp án").props.onClick(); await flush(); });
+    await act(async () => { ui.button(label).props.onClick(); await flush(); });
+  };
+  await rate("1 · Học lại");
+  assert.match(ui.text(), /Question two/);
+  assert.equal(ui.completions.length, 0);
+  await rate("4 · Dễ");
+  assert.match(ui.text(), /Question one/);
+  await rate("1 · Học lại");
+  assert.match(ui.text(), /Question one/);
+  await rate("1 · Học lại");
+  assert.match(ui.text(), /Hoàn thành phiên học/);
+  assert.deepEqual(ui.calls.map((item) => item.cardId), ["one", "two", "one", "one"]);
+  assert.equal(ui.completions.length, 1);
+  assert.equal(ui.completions[0].reviewedCardCount, 2);
 });

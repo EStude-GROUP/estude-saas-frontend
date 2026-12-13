@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Bookmark, BookmarkCheck, CalendarClock, CheckCircle2, CircleHelp, Download, Eye, LoaderCircle, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, CalendarClock, CheckCircle2, CircleHelp, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "@/lib/portal-navigation";
 import { StudentShell } from "@/components/student/student-shell";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/form-control";
 
 
 const MARKED_KEY = "estude:study-coach:quiz-marked:v1";
-interface PendingAnswer { questionId: string; selectedOptionIndexes: number[]; textAnswer?: string; clientEventId: string }
+interface PendingAnswer { questionId: string; selectedOptionIndexes: number[]; textAnswer?: string; clientEventId: string; clear?: boolean }
 
 const questionTypeLabels: Record<StudyCoachQuizQuestion["type"], string> = {
   SINGLE_CHOICE: "Lựa chọn một đáp án",
@@ -48,6 +48,8 @@ export function StudentQuizPage() {
     setState(next); setSelection([]); setTextAnswer(""); setDraftSelections({}); setDraftTextAnswers({}); setPendingAnswer(null); setPendingSubmitId(null);
     if (next.status === "IN_PROGRESS") {
       setQuestionIndex(next.currentQuestionIndex);
+      const saved = next.answers.find((item) => item.questionId === next.questions[next.currentQuestionIndex]?.questionId);
+      setSelection(saved?.selectedOptionIndexes ?? []); setTextAnswer(saved?.textAnswer ?? "");
       setMarkedQuestionIds(readMarkedQuestions(next.attemptId));
     } else {
       clearMarkedQuestions(next.attemptId);
@@ -81,12 +83,12 @@ export function StudentQuizPage() {
   const current = active?.questions[questionIndex] ?? null;
   const answer = current ? active?.answers.find((item) => item.questionId === current.questionId) : undefined;
   function toggleOption(question: StudyCoachQuizQuestion, optionIndex: number) {
-    if (answer || submitting) return;
+    if (submitting || pendingAnswer || pendingSubmitId) return;
     if (question.type !== "MULTIPLE_CHOICE") {
-      const selectedOptionIndexes = [optionIndex];
+      const selectedOptionIndexes = selection.includes(optionIndex) ? [] : [optionIndex];
       setSelection(selectedOptionIndexes);
       setError("");
-      void submitAnswer({ questionId: question.questionId, selectedOptionIndexes, clientEventId: createClientEventId("quiz-answer") });
+      void submitAnswer({ questionId: question.questionId, selectedOptionIndexes, clear: !selectedOptionIndexes.length, clientEventId: createClientEventId("quiz-answer") });
       return;
     }
     setSelection((selected) => {
@@ -97,31 +99,31 @@ export function StudentQuizPage() {
     setError("");
   }
   async function submitAnswer(existing?: PendingAnswer) {
-    if (!active || !current || answerSubmittingRef.current) return;
-    const request = existing ?? { questionId: current.questionId, selectedOptionIndexes: selection, textAnswer: current.type === "FILL_BLANK" ? textAnswer.trim() : undefined, clientEventId: createClientEventId("quiz-answer") };
-    if (!request.selectedOptionIndexes.length && !request.textAnswer) { setError(current.type === "FILL_BLANK" ? "Hãy nhập câu trả lời hoặc dùng Câu tiếp để bỏ qua." : "Hãy chọn đáp án hoặc dùng Câu tiếp để bỏ qua."); return; }
+    if (!active || !current || answerSubmittingRef.current || quizSubmittingRef.current || (pendingAnswer && !existing) || pendingSubmitId) return;
+    const request: PendingAnswer = existing ?? { questionId: current.questionId, selectedOptionIndexes: selection, textAnswer: current.type === "FILL_BLANK" ? textAnswer.trim() : undefined, clientEventId: createClientEventId("quiz-answer") };
+    if (!request.clear && !request.selectedOptionIndexes.length && !request.textAnswer) { setError(current.type === "FILL_BLANK" ? "Hãy nhập câu trả lời hoặc dùng Câu tiếp để bỏ qua." : "Hãy chọn đáp án hoặc dùng Câu tiếp để bỏ qua."); return; }
     answerSubmittingRef.current = true; setSubmitting(true); setError(""); setPendingAnswer(request);
     try {
       const result = await studyCoachService.submitQuizAnswer(active.attemptId, request.questionId, request.selectedOptionIndexes, request.clientEventId, request.textAnswer);
       const nextAnswer: StudyCoachQuizAnswer = result;
-      setState({ ...active, answeredCount: result.progress.answeredCount, unansweredCount: result.progress.totalQuestions - result.progress.answeredCount, questions: active.questions.map((question) => question.questionId === result.questionId ? { ...question, answerState: "ANSWERED" } : question), answers: [...active.answers.filter((item) => item.questionId !== result.questionId), nextAnswer] });
+      setState({ ...active, answeredCount: result.progress.answeredCount, unansweredCount: result.progress.totalQuestions - result.progress.answeredCount, questions: active.questions.map((question) => question.questionId === result.questionId ? { ...question, answerState: request.clear ? "UNANSWERED" : "ANSWERED" } : question), answers: [...active.answers.filter((item) => item.questionId !== result.questionId), ...(request.clear ? [] : [nextAnswer])] });
       setDraftSelections((drafts) => { const next = { ...drafts }; delete next[result.questionId]; return next; });
       setDraftTextAnswers((drafts) => { const next = { ...drafts }; delete next[result.questionId]; return next; });
-      if (questionIndex < active.questions.length - 1) {
+      if (!request.clear && questionIndex < active.questions.length - 1) {
         const nextIndex = questionIndex + 1;
         setQuestionIndex(nextIndex);
-        setSelection(draftSelections[active.questions[nextIndex].questionId] ?? []);
-        setTextAnswer(draftTextAnswers[active.questions[nextIndex].questionId] ?? "");
+        setSelection(draftSelections[active.questions[nextIndex].questionId] ?? active.answers.find((a) => a.questionId === active.questions[nextIndex].questionId)?.selectedOptionIndexes ?? []);
+        setTextAnswer(draftTextAnswers[active.questions[nextIndex].questionId] ?? active.answers.find((a) => a.questionId === active.questions[nextIndex].questionId)?.textAnswer ?? "");
       } else {
-        setSelection([]);
-        setTextAnswer("");
+        setSelection(request.clear ? [] : result.selectedOptionIndexes);
+        setTextAnswer(request.clear ? "" : result.textAnswer ?? "");
       }
       setPendingAnswer(null);
     } catch (cause) { setError(messageOf(cause, "Không thể gửi câu trả lời.")); }
     finally { answerSubmittingRef.current = false; setSubmitting(false); }
   }
   function updateTextAnswer(value: string) {
-    if (!current || answer || submitting) return;
+    if (!current || submitting || pendingAnswer || pendingSubmitId) return;
     setTextAnswer(value);
     setDraftTextAnswers((drafts) => ({ ...drafts, [current.questionId]: value }));
     setError("");
@@ -143,10 +145,22 @@ export function StudentQuizPage() {
     } finally { setExporting(false); }
   }
   async function finalize(existingEventId?: string) {
-    if (!active || quizSubmittingRef.current) return;
+    if (!active || quizSubmittingRef.current || answerSubmittingRef.current || pendingAnswer) return;
     quizSubmittingRef.current = true; setSubmitting(true); setError("");
     const clientEventId = existingEventId ?? createClientEventId("quiz-submit"); setPendingSubmitId(clientEventId);
-    try { const result = await studyCoachService.submitQuiz(active.attemptId, clientEventId); applyState(result); }
+    try {
+      // Persist every draft, including clearing a previous answer, before grading.
+      for (const question of active.questions) {
+        const id = question.questionId;
+        if (!(id in draftSelections) && !(id in draftTextAnswers)) continue;
+        const selected = draftSelections[id] ?? [];
+        const text = draftTextAnswers[id]?.trim();
+        const previous = active.answers.find((item) => item.questionId === id);
+        if (!selected.length && !text && !previous) continue;
+        await studyCoachService.submitQuizAnswer(active.attemptId, id, selected, `${clientEventId}-${question.order}`, question.type === "FILL_BLANK" ? text : undefined);
+      }
+      const result = await studyCoachService.submitQuiz(active.attemptId, clientEventId); applyState(result);
+    }
     catch (cause) { setError(messageOf(cause, "Không thể nộp quiz.")); }
     finally { quizSubmittingRef.current = false; setSubmitting(false); }
   }
@@ -159,10 +173,10 @@ export function StudentQuizPage() {
     finally { quizSubmittingRef.current = false; setSubmitting(false); }
   }
   function goToQuestion(index: number) {
-    if (!active) return;
+    if (!active || submitting || answerSubmittingRef.current || quizSubmittingRef.current || pendingAnswer || pendingSubmitId) return;
     const nextIndex = Math.max(0, Math.min(index, active.questions.length - 1));
     const questionId = active.questions[nextIndex].questionId;
-    setSelection(draftSelections[questionId] ?? []); setTextAnswer(draftTextAnswers[questionId] ?? ""); setError(""); setQuestionIndex(nextIndex);
+    setSelection(draftSelections[questionId] ?? active.answers.find((a) => a.questionId === questionId)?.selectedOptionIndexes ?? []); setTextAnswer(draftTextAnswers[questionId] ?? active.answers.find((a) => a.questionId === questionId)?.textAnswer ?? ""); setError(""); setQuestionIndex(nextIndex);
   }
   function toggleMarkedQuestion() {
     if (!active || !current) return;
@@ -185,7 +199,7 @@ export function StudentQuizPage() {
     {loading ? <LoadingPanel /> : null}
     {!loading && !state && !selectedQuiz ? <QuizHub quizzes={quizzes} history={history} error={error} submitting={submitting} onSelect={setSelectedQuiz} onOpenHistory={(attemptId) => void openHistory(attemptId)} onRetry={() => void load()} /> : null}
     {!loading && !state && selectedQuiz ? <QuizStart quiz={selectedQuiz} submitting={submitting} exporting={exporting} error={error} onBack={() => { setSelectedQuiz(null); setError(""); }} onStart={() => void startQuiz(selectedQuiz)} onExport={() => void exportQuiz(selectedQuiz)} /> : null}
-    {active && current ? <div data-testid="quiz-question"><QuestionPanel attempt={active} question={current} index={questionIndex} selection={selection} textAnswer={textAnswer} answer={answer} markedQuestionIds={markedQuestionIds} submitting={submitting} error={error} pendingAnswer={pendingAnswer} pendingSubmitId={pendingSubmitId} onToggle={toggleOption} onTextAnswer={updateTextAnswer} onToggleMarked={toggleMarkedQuestion} onGoTo={goToQuestion} onSubmitAnswer={() => void submitAnswer()} onRetryAnswer={() => pendingAnswer && void submitAnswer(pendingAnswer)} onNext={() => goToQuestion(questionIndex + 1)} onPrevious={() => goToQuestion(questionIndex - 1)} onFinalize={() => void finalize()} onRetryFinalize={() => pendingSubmitId && void finalize(pendingSubmitId)} /></div> : null}
+    {active && current ? <div data-testid="quiz-question"><QuestionPanel attempt={active} question={current} index={questionIndex} selection={selection} textAnswer={textAnswer} answer={answer} markedQuestionIds={markedQuestionIds} submitting={submitting} error={error} pendingAnswer={pendingAnswer} pendingSubmitId={pendingSubmitId} onToggle={toggleOption} onTextAnswer={updateTextAnswer} onToggleMarked={toggleMarkedQuestion} onGoTo={goToQuestion} onClear={() => current && void submitAnswer({ questionId: current.questionId, selectedOptionIndexes: [], clear: true, clientEventId: createClientEventId("quiz-clear") })} onSubmitAnswer={() => void submitAnswer()} onRetryAnswer={() => pendingAnswer && void submitAnswer(pendingAnswer)} onNext={() => goToQuestion(questionIndex + 1)} onPrevious={() => goToQuestion(questionIndex - 1)} onFinalize={() => void finalize()} onRetryFinalize={() => pendingSubmitId && void finalize(pendingSubmitId)} /></div> : null}
     {state?.status === "SUBMITTED" ? <div data-testid="quiz-result"><ResultPanel result={state} onBack={() => void load()} onRestart={restart} /></div> : null}
   </StudentShell>;
 }
@@ -211,7 +225,7 @@ function QuizStart({ quiz, submitting, exporting, error, onBack, onStart, onExpo
   const actual = Math.min(quiz.availableQuestionCount, 30);
   return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-card"><Button variant="plain" type="button" onClick={onBack} className="text-sm font-bold text-slate-500">← Quay lại danh sách bài luyện</Button><h2 className="mt-5 text-2xl font-black text-slate-950">{quiz.title}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{quiz.description || quiz.document.name}</p><p className="mt-3 text-sm font-semibold text-slate-600">Bài luyện này gồm {actual} câu hỏi. Bạn có thể đánh dấu câu cần xem lại trước khi nộp.</p>{error ? <ErrorBox message={error} /> : null}<div className="mt-5 flex flex-wrap gap-3"><Button className="h-12" disabled={!actual || submitting || exporting} onClick={onStart}>{submitting ? <LoaderCircle className="size-4 animate-spin" /> : <CircleHelp className="size-4" />} {quiz.activeAttemptId ? "Tiếp tục bài đang làm" : "Bắt đầu làm bài"}</Button><Button variant="outline" className="h-12" disabled={!actual || submitting || exporting} onClick={onExport}>{exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />} {exporting ? "Đang chuẩn bị PDF" : "Xuất câu hỏi PDF"}</Button></div><p className="mt-3 text-xs text-slate-500">Khi cửa sổ in mở ra, chọn “Lưu thành PDF” để tải file về máy.</p></section>;
 }
-function QuestionPanel({ attempt, question, index, selection, textAnswer, answer, markedQuestionIds, submitting, error, pendingAnswer, pendingSubmitId, onToggle, onTextAnswer, onToggleMarked, onGoTo, onSubmitAnswer, onRetryAnswer, onNext, onPrevious, onFinalize, onRetryFinalize }: { attempt: StudyCoachQuizAttempt; question: StudyCoachQuizQuestion; index: number; selection: number[]; textAnswer: string; answer?: StudyCoachQuizAnswer; markedQuestionIds: string[]; submitting: boolean; error: string; pendingAnswer: PendingAnswer | null; pendingSubmitId: string | null; onToggle: (question: StudyCoachQuizQuestion, optionIndex: number) => void; onTextAnswer: (value: string) => void; onToggleMarked: () => void; onGoTo: (index: number) => void; onSubmitAnswer: () => void; onRetryAnswer: () => void; onNext: () => void; onPrevious: () => void; onFinalize: () => void; onRetryFinalize: () => void }) {
+function QuestionPanel({ attempt, question, index, selection, textAnswer, answer, markedQuestionIds, submitting, error, pendingAnswer, pendingSubmitId, onToggle, onTextAnswer, onToggleMarked, onGoTo, onClear, onSubmitAnswer, onRetryAnswer, onNext, onPrevious, onFinalize, onRetryFinalize }: { attempt: StudyCoachQuizAttempt; question: StudyCoachQuizQuestion; index: number; selection: number[]; textAnswer: string; answer?: StudyCoachQuizAnswer; markedQuestionIds: string[]; submitting: boolean; error: string; pendingAnswer: PendingAnswer | null; pendingSubmitId: string | null; onToggle: (question: StudyCoachQuizQuestion, optionIndex: number) => void; onTextAnswer: (value: string) => void; onToggleMarked: () => void; onGoTo: (index: number) => void; onClear: () => void; onSubmitAnswer: () => void; onRetryAnswer: () => void; onNext: () => void; onPrevious: () => void; onFinalize: () => void; onRetryFinalize: () => void }) {
   const last = index === attempt.questions.length - 1;
   const marked = markedQuestionIds.includes(question.questionId);
   return <>
@@ -243,16 +257,17 @@ function QuestionPanel({ attempt, question, index, selection, textAnswer, answer
         </Button>
       </div>
       <h2 className="mt-4 text-xl font-black leading-8 text-slate-950">{question.content}</h2>
-      {question.type === "FILL_BLANK" ? <div className="mt-6"><label htmlFor={`fill-blank-${question.questionId}`} className="text-sm font-black text-slate-700">Câu trả lời của bạn</label><Input id={`fill-blank-${question.questionId}`} type="text" value={answer?.textAnswer ?? textAnswer} disabled={Boolean(answer) || submitting} maxLength={500} autoComplete="off" onChange={(event) => onTextAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && textAnswer.trim()) onSubmitAnswer(); }} placeholder="Nhập từ hoặc cụm từ còn thiếu" className="mt-2 min-h-14 w-full rounded-2xl border border-slate-200 px-4 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" /><p className="mt-2 text-xs text-slate-500">Có thể nhập tiếng Việt có dấu hoặc không dấu; hệ thống cũng bỏ qua khác biệt chữ hoa, chữ thường và khoảng trắng thừa.</p></div> : <div className="mt-6 grid gap-3">
+      {question.type === "FILL_BLANK" ? <div className="mt-6"><label htmlFor={`fill-blank-${question.questionId}`} className="text-sm font-black text-slate-700">Câu trả lời của bạn</label><Input id={`fill-blank-${question.questionId}`} type="text" value={textAnswer} disabled={submitting || !!pendingAnswer || !!pendingSubmitId} maxLength={500} autoComplete="off" onChange={(event) => onTextAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && textAnswer.trim()) onSubmitAnswer(); }} placeholder="Nhập từ hoặc cụm từ còn thiếu" className="mt-2 min-h-14 w-full rounded-2xl border border-slate-200 px-4 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" /><p className="mt-2 text-xs text-slate-500">Có thể nhập tiếng Việt có dấu hoặc không dấu; hệ thống cũng bỏ qua khác biệt chữ hoa, chữ thường và khoảng trắng thừa.</p></div> : <div className="mt-6 grid gap-3">
         {question.options.map((option, optionIndex) => {
-          const checked = answer ? answer.selectedOptionIndexes.includes(optionIndex) : selection.includes(optionIndex);
-          return <Button variant="plain" key={option.id} type="button" disabled={Boolean(answer) || submitting} aria-pressed={checked} onClick={() => onToggle(question, optionIndex)} className={`min-h-14 rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-4 focus:ring-blue-100 ${checked ? "border-brand-500 bg-blue-50 ring-1 ring-brand-200" : "border-slate-200 hover:bg-slate-50"}`}><span className="mr-3 font-black text-brand-700">{option.label}</span>{option.text}</Button>;
+          const checked = selection.includes(optionIndex);
+          return <Button variant="plain" key={option.id} type="button" disabled={submitting || !!pendingAnswer || !!pendingSubmitId} aria-pressed={checked} onClick={() => onToggle(question, optionIndex)} className={`min-h-14 rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-4 focus:ring-blue-100 ${checked ? "border-brand-500 bg-blue-50 ring-1 ring-brand-200" : "border-slate-200 hover:bg-slate-50"}`}><span className="mr-3 font-black text-brand-700">{option.label}</span>{option.text}</Button>;
         })}
       </div>}
       {error ? <ErrorBox message={error} /> : null}
       <div className="mt-6 flex flex-wrap gap-3">
         <Button variant="outline" disabled={index === 0 || submitting} onClick={onPrevious}>Câu trước</Button>
-        {!answer && (question.type === "MULTIPLE_CHOICE" || question.type === "FILL_BLANK") ? <Button disabled={submitting || (question.type === "FILL_BLANK" ? !textAnswer.trim() : !selection.length)} onClick={onSubmitAnswer}>{submitting && pendingAnswer ? <LoaderCircle className="size-4 animate-spin" /> : null}{last ? "Xác nhận câu trả lời" : "Xác nhận và sang câu tiếp"}</Button> : null}
+        {answer || selection.length || textAnswer ? <Button variant="outline" disabled={submitting || !!pendingAnswer || !!pendingSubmitId} onClick={onClear}>Xóa lựa chọn</Button> : null}
+        {(question.type === "MULTIPLE_CHOICE" || question.type === "FILL_BLANK") ? <Button disabled={submitting || (question.type === "FILL_BLANK" ? !textAnswer.trim() : !selection.length)} onClick={onSubmitAnswer}>{submitting && pendingAnswer ? <LoaderCircle className="size-4 animate-spin" /> : null}{last ? "Xác nhận câu trả lời" : "Xác nhận và sang câu tiếp"}</Button> : null}
         {!last ? <Button variant="secondary" disabled={submitting} onClick={onNext}>{answer ? "Câu tiếp" : "Bỏ qua / Câu tiếp"}</Button> : null}
         {last || attempt.answeredCount === attempt.totalQuestions ? <Button disabled={submitting} onClick={onFinalize}>Nộp bài</Button> : null}
       </div>
@@ -267,9 +282,23 @@ function ResultPanel({ result, onBack, onRestart }: { result: StudyCoachQuizResu
 function ResultQuestion({ question }: { question: StudyCoachQuizResult["questions"][number] }) {
   const unanswered = question.selectedOptionIndexes.length === 0 && !question.textAnswer;
   const label = unanswered ? "Chưa trả lời" : question.isCorrect ? "Trả lời đúng" : "Trả lời sai";
-  const tone = unanswered ? "text-slate-500" : question.isCorrect ? "text-emerald-700" : "text-rose-700";
-  return <article className="flex items-start gap-3 rounded-2xl bg-slate-50 p-4">{unanswered ? <CircleHelp className="mt-0.5 size-5 shrink-0 text-slate-400" /> : question.isCorrect ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" /> : <XCircle className="mt-0.5 size-5 shrink-0 text-rose-600" />}<div><p className={`text-xs font-black ${tone}`}>Câu {question.order} · {label}</p><p className="mt-1 text-sm font-semibold text-slate-800">{question.content}</p>{question.type === "FILL_BLANK" && question.textAnswer ? <p className="mt-2 text-sm text-slate-600">Bạn trả lời: <strong>{question.textAnswer}</strong></p> : null}{question.type === "FILL_BLANK" && question.correctAnswers.length ? <p className="mt-1 text-sm text-emerald-700">Đáp án được chấp nhận: <strong>{question.correctAnswers.join(" / ")}</strong></p> : null}</div></article>;
+  return <article className="rounded-2xl bg-slate-50 p-4">
+    <p className={`text-xs font-black ${question.isCorrect ? "text-emerald-700" : unanswered ? "text-slate-500" : "text-rose-700"}`}>Câu {question.order} · {label}</p>
+    <p className="mt-2 font-semibold text-slate-800">{question.content}</p>
+    {question.type === "FILL_BLANK" ? <p className="mt-2 text-sm">Bạn trả lời: <strong>{question.textAnswer || "Chưa trả lời"}</strong></p> : <div className="mt-3 space-y-2">{question.options.map((option, index) => {
+      const selected = question.selectedOptionIndexes.includes(index);
+      const correct = question.correctOptionIndexes?.includes(index) ?? question.correctAnswers.includes(option.text);
+      return <p key={option.id} className={`rounded-xl border p-3 text-sm ${correct ? "border-emerald-300 bg-emerald-50 text-emerald-800" : selected ? "border-rose-300 bg-rose-50 text-rose-800" : "border-slate-200"}`}>
+        <strong>{option.label}.</strong> {option.text}{selected ? " · Bạn chọn" : ""}{correct ? " · Đáp án đúng" : selected ? " · Sai" : ""}
+      </p>;
+    })}</div>}
+    <p className="mt-3 text-sm text-emerald-700">Đáp án đúng: <strong>{question.correctAnswers.join(" / ")}</strong></p>
+    {!question.isCorrect && question.answerFeedback ? <p className="mt-3 text-sm font-semibold text-rose-700">{question.answerFeedback}</p> : null}
+    {question.explanation ? <div className="mt-3 rounded-xl bg-white p-3 text-sm leading-6"><strong>{question.isCorrect ? "Giải thích" : "Giải thích đáp án và lỗi sai"}:</strong> {question.explanation}</div> : null}
+    {question.sourceReferences?.map((source, i) => <p key={i} className="mt-2 text-xs text-slate-500">Trang {source.pageNumber}: “{source.excerpt}”</p>)}
+  </article>;
 }
+
 function LoadingPanel() { return <div className="mt-5 grid min-h-72 place-items-center rounded-2xl border border-slate-200 bg-white"><LoaderCircle className="size-8 animate-spin text-brand-600" /></div>; }
 function ErrorBox({ message }: { message: string }) { return <p role="alert" className="mt-4 rounded-2xl bg-rose-50 p-4 text-sm font-semibold text-rose-700">{message}</p>; }
 function Metric({ label, value }: { label: string; value: number }) { return <div className="rounded-2xl bg-slate-50 p-3"><p className="text-xl font-black text-slate-950">{value}</p><p className="text-xs font-bold text-slate-500">{label}</p></div>; }

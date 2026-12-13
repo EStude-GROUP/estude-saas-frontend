@@ -254,3 +254,23 @@ test("PDF filename with missing browser MIME still follows authorize upload conf
   await act(async () => { ui.button("Tải lên và xử lý").props.onClick(); await flush(); });
   assert.deepEqual(calls, ["application/pdf", "upload", "confirm", "process"]);
 });
+
+test("additional practice coalesces double clicks and restores a completed generation on reopening", async (t) => {
+  let resolve; const pending = { promise: new Promise((done) => { resolve = done; }), resolve: (value) => resolve(value) };
+  let current = null;
+  const calls = [];
+  const api = {
+    getPracticeGeneration: async () => current,
+    generatePractice: async (...args) => { calls.push(args); return pending.promise; },
+  };
+  const ui = await renderComponent(t, "components/student/study-coach-practice-generation.tsx", "StudyCoachPracticeGeneration", api, { props: { materialId: "material-ready", enabled: true } });
+  await act(async () => { const button = ui.button("Tạo thêm flashcard"); button.props.onClick(); button.props.onClick(); await flush(); });
+  assert.deepEqual(calls, [["material-ready", "FLASHCARDS"]]);
+  await act(async () => { current = { jobId: "new-job", status: "PENDING" }; pending.resolve(current); await flush(); });
+  assert.equal(ui.button("Tạo thêm câu hỏi").props.disabled, true);
+  assert.match(ui.text(), /vẫn có thể học bộ hiện có/);
+  current = { ...current, status: "COMPLETED" };
+  const reopened = await renderComponent(t, "components/student/study-coach-practice-generation.tsx", "StudyCoachPracticeGeneration", api, { props: { materialId: "material-ready", enabled: true } });
+  assert.match(reopened.text(), /Đã bổ sung nội dung/);
+  assert.equal(reopened.button("Tạo thêm câu hỏi").props.disabled, false);
+});
