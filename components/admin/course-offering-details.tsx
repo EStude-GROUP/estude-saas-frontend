@@ -45,8 +45,9 @@ export function CourseOfferingDetails({ course, members, roster, subjectName, cl
   return <div className="space-y-5">
     <SubjectInactiveLabel subject={course.subject} />
     <dl className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">{fields.map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-800">{value}</dd></div>)}</dl>
-    <section aria-label="Giáo viên"><h3 className="font-bold text-slate-900">Giáo viên</h3>
-      {teachers.length ? <ul className="mt-2 space-y-2 text-sm">{teachers.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3"><span>{row.user?.fullName ?? row.teacherId}</span><span className="text-slate-500">{row.role === "PRIMARY_TEACHER" ? "Giáo viên chính" : "Đồng giảng"}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa phân công giáo viên.</p>}
+    <section aria-label="Giáo viên"><h3 className="font-bold text-slate-900">Giáo viên phụ trách</h3>
+      {(teachers.length > 1 || teachers.some((row) => row.role !== "PRIMARY_TEACHER")) && <p className="mt-2 text-sm text-amber-700">Phân công cũ cần rà soát: mở chỉnh sửa để chọn một giáo viên phụ trách cho lớp–môn này.</p>}
+      {teachers.length ? <ul className="mt-2 space-y-2 text-sm">{teachers.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3"><span>{row.user?.fullName ?? row.teacherId}</span><span className="text-slate-500">{teachers.length > 1 || row.role !== "PRIMARY_TEACHER" ? "Cần rà soát" : "Giáo viên phụ trách"}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa phân công giáo viên.</p>}
     </section>
     <section className="border-t border-slate-100 pt-4" aria-label="Sổ điểm"><h3 className="font-bold text-slate-900">Sổ điểm</h3>
       {loading && <p className="mt-2 flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang tải sổ điểm...</p>}

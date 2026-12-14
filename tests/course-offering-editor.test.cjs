@@ -29,7 +29,7 @@ async function setup(t, overrides = {}) {
     if (id === "@/lib/auth-api") return {ApiError:TestApiError};
     if (id === "@/context/permissions-context") return { usePermissions: () => ({ can: (key) => !overrides.denied?.includes(key) }) };
     if (id === "@/lib/course-offering-api") return { courseOfferingApi: {
-      get: async () => course, members: async () => structuredClone(initialMembers),
+      get: async () => course, members: async () => structuredClone(overrides.members ?? initialMembers),
       configure: async (id, input) => { writes.push({ id, input }); if (overrides.fail) throw overrides.serverError ?? new Error("Sổ điểm vừa thay đổi"); return { ...course, revision: 8, ...input }; },
     } };
     if (id === "@/lib/assessment-api") return { academicDataService: { getClassRoster: async () => ({ students: [{ id: "s1", fullName: "Nguyễn An", accountName: "an" }] }) } };
@@ -64,7 +64,7 @@ async function setup(t, overrides = {}) {
 test("editing and cancelling a course never writes any field", async (t) => {
   const ui = await setup(t);
   await ui.change("Tên hiển thị môn học", "Tên chưa lưu");
-  await ui.change("Giáo viên chính", "t2");
+  await ui.change("Giáo viên phụ trách", "t2");
   await ui.change("Trạng thái giảng dạy", "OPEN");
   await ui.change("Hình thức đánh giá", "COMMENT");
   assert.equal(ui.writes.length, 0);
@@ -77,7 +77,7 @@ test("editing and cancelling a course never writes any field", async (t) => {
 test("confirm sends a single request containing all edited fields", async (t) => {
   const ui = await setup(t);
   await ui.change("Tên hiển thị môn học", "  Toán nâng cao  ");
-  await ui.change("Giáo viên chính", "t2");
+  await ui.change("Giáo viên phụ trách", "t2");
   await ui.change("Trạng thái giảng dạy", "OPEN");
   await ui.change("Hình thức đánh giá", "COMMENT");
   await ui.submit();
@@ -144,9 +144,32 @@ test("archive blockers identify the remaining source and preserve the selected s
 
 test("an inactive subject preserves teacher history and disables new assignments while allowing archive", async (t) => {
   const ui = await setup(t, { course: { status: "CLOSED", subject: { id: "math", isActive: false } } });
-  assert.equal(ui.field("Giáo viên chính").props.disabled, true);
+  assert.equal(ui.field("Giáo viên phụ trách").props.disabled, true);
   assert.match(JSON.stringify(ui.renderer.toJSON()), /Không hoạt động/);
   await ui.change("Trạng thái giảng dạy", "ARCHIVED");
   await ui.submit();
   assert.deepEqual(ui.writes[0].input, { revision: 7, status: "ARCHIVED" });
+});
+
+test("legacy multi-teacher assignments require an explicit choice and never change on cancel", async (t) => {
+  const members = { teachers: [...initialMembers.teachers, { id: "old-co", teacherId: "t2", role: "CO_TEACHER", effectiveTo: null, user: { fullName: "Cô Hương" } }], enrollments: [] };
+  const ui = await setup(t, { members });
+  assert.match(JSON.stringify(ui.renderer.toJSON()), /Phân công cũ cần rà soát/);
+  assert.equal(ui.field("Giáo viên phụ trách").props.value, "");
+  await ui.change("Tên hiển thị môn học", "Tên mới");
+  await ui.submit();
+  assert.deepEqual(ui.writes, []);
+  await ui.change("Giáo viên phụ trách", "t2");
+  await ui.submit();
+  assert.deepEqual(ui.writes[0].input.teachers, [{ teacherId: "t2", role: "PRIMARY_TEACHER" }]);
+  assert.equal(members.teachers.length, 2);
+});
+
+test("a lone historical co-teacher must also be explicitly selected before saving", async (t) => {
+  const ui = await setup(t, { members: { teachers: [{ ...initialMembers.teachers[0], role: "CO_TEACHER" }], enrollments: [] } });
+  await ui.submit();
+  assert.equal(ui.writes.length, 0);
+  await ui.change("Giáo viên phụ trách", "t1");
+  await ui.submit();
+  assert.deepEqual(ui.writes[0].input.teachers, [{ teacherId: "t1", role: "PRIMARY_TEACHER" }]);
 });

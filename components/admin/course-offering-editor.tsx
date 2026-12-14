@@ -3,13 +3,12 @@
 import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { LoaderCircle, Search } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { usePermissions } from "@/context/permissions-context";
 import { academicDataService } from "@/lib/assessment-api";
 import { courseOfferingApi, type CourseConfigurationInput, type CourseMembers, type CourseOffering, type CourseStatus, type CourseTeacherRole } from "@/lib/course-offering-api";
 import { ApiError } from "@/lib/auth-api";
 import { gradebookService } from "@/lib/gradebook-api";
-import { matchesSearchKeyword, normalizeSearchKeyword } from "@/lib/search-keyword";
 import type { ClassRoster } from "@/types/assessment";
 import type { User } from "@/types/auth";
 import type { GradebookView, GradePolicy } from "@/types/gradebook";
@@ -44,9 +43,8 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
   const [title, setTitle] = useState("");
   const [status, setStatus] = useState<CourseStatus>(course.status);
   const [primaryId, setPrimaryId] = useState("");
-  const [coTeacherIds, setCoTeacherIds] = useState<string[]>([]);
+  const [teacherChanged, setTeacherChanged] = useState(false);
   const [studentIds, setStudentIds] = useState<string[]>([]);
-  const [teacherSearch, setTeacherSearch] = useState("");
   const [policy, setPolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -67,8 +65,8 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
       const assigned = loadedMembers.teachers.filter((row) => !row.effectiveTo);
       setCurrent(fresh); setMembers(loadedMembers); setRoster(loadedRoster); setView(book);
       setTitle(fresh.displayNameOverride ?? ""); setStatus(fresh.status);
-      setPrimaryId(assigned.find((row) => row.role === "PRIMARY_TEACHER")?.teacherId ?? "");
-      setCoTeacherIds(assigned.filter((row) => row.role === "CO_TEACHER").map((row) => row.teacherId));
+      setPrimaryId(assigned.length === 1 && assigned[0].role === "PRIMARY_TEACHER" ? assigned[0].teacherId : "");
+      setTeacherChanged(false);
       setStudentIds(loadedMembers.enrollments.filter((row) => row.status === "ACTIVE").map((row) => row.studentId));
       setPolicy(gradePolicyValues(book?.book));
     }
@@ -86,7 +84,9 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
   const editable = !saving && current.status !== "ARCHIVED";
   const assignmentsEditable = editable && current.subject?.isActive !== false;
   const openAllowed = current.term?.status === "ACTIVE" && current.readyForOpen;
-  const valid = validGradePolicy(policy) && Boolean(members) && !loading && editable && (status !== "OPEN" || Boolean(primaryId) && (current.status !== "DRAFT" || openAllowed));
+  const assignedTeachers = members?.teachers.filter((row) => !row.effectiveTo) ?? [];
+  const needsAssignmentReview = assignedTeachers.length > 1 || assignedTeachers.some((row) => row.role !== "PRIMARY_TEACHER");
+  const valid = (!needsAssignmentReview || teacherChanged && Boolean(primaryId)) && validGradePolicy(policy) && Boolean(members) && !loading && editable && (status !== "OPEN" || Boolean(primaryId) && (current.status !== "DRAFT" || openAllowed));
   const students = current.enrollmentMode === "CLASS_ROSTER" && current.status === "DRAFT"
     ? roster?.students.map((student) => ({ id: student.id, name: student.fullName, account: student.accountName })) ?? []
     : members?.enrollments.filter((row) => row.status === "ACTIVE").map((row) => ({ id: row.studentId, name: row.user?.fullName ?? row.studentId, account: row.user?.accountName })) ?? [];
@@ -99,7 +99,6 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
     if (status !== current.status) input.status = status;
     const desiredTeachers = teacherValues([
       ...(primaryId ? [{ teacherId: primaryId, role: "PRIMARY_TEACHER" as CourseTeacherRole }] : []),
-      ...coTeacherIds.filter((id) => id !== primaryId).map((teacherId) => ({ teacherId, role: "CO_TEACHER" as CourseTeacherRole })),
     ]);
     if (!same(desiredTeachers, teacherValues(members.teachers.filter((row) => !row.effectiveTo)))) input.teachers = desiredTeachers;
     if (current.enrollmentMode === "MANUAL" && !same([...studentIds].sort(), members.enrollments.filter((row) => row.status === "ACTIVE").map((row) => row.studentId).sort())) input.studentIds = studentIds;
@@ -132,21 +131,17 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
         ]} onValueChange={(value) => setStatus(value as CourseStatus)} />
       </fieldset>
       {current.status === "DRAFT" && !openAllowed && <p className="text-xs text-slate-500">Có thể lưu bản nháp và phân công giáo viên trước. Chọn trạng thái đang giảng dạy khi học kỳ diễn ra.</p>}
-      {status === "OPEN" && !primaryId && <p role="alert" className="text-sm text-amber-700">Chọn giáo viên chính để giảng dạy môn học.</p>}
+      {status === "OPEN" && !primaryId && <p role="alert" className="text-sm text-amber-700">Chọn giáo viên phụ trách để giảng dạy môn học.</p>}
       <section className="space-y-3 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
         <h3 className="font-bold text-slate-900">Phân công giáo viên</h3>
         <SubjectInactiveLabel subject={current.subject} />
         {current.subject?.isActive === false && <p className="text-xs text-slate-500">Môn học không hoạt động, không được phân công thêm giáo viên.</p>}
-        <CustomSelect label="Giáo viên chính" value={primaryId} disabled={!assignmentsEditable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setCoTeacherIds((ids) => ids.filter((value) => value !== id)); }} />
-        <details className="rounded-xl border border-slate-200 p-3">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Giáo viên đồng giảng ({coTeacherIds.length})</summary>
-          <div className="mt-3 space-y-2">
-            <Input containerClassName="search-field" icon={Search} aria-label="Tìm giáo viên đồng giảng" placeholder="Tìm giáo viên..." value={teacherSearch} onChange={(event) => setTeacherSearch(event.target.value)} />
-            <div className="max-h-44 space-y-2 overflow-y-auto">{teacherOptions.filter((teacher) => teacher.value !== primaryId && matchesSearchKeyword(normalizeSearchKeyword(teacher.label), teacherSearch)).map((teacher) => <label key={teacher.value} className="flex items-center gap-2 rounded-lg p-2 text-sm text-slate-700">
-              <Checkbox checked={coTeacherIds.includes(teacher.value)} disabled={!assignmentsEditable || !can("course_offerings.assign")} onChange={(event) => setCoTeacherIds((ids) => event.target.checked ? [...ids, teacher.value] : ids.filter((id) => id !== teacher.value))} />{teacher.label}
-            </label>)}</div>
-          </div>
-        </details>
+        {needsAssignmentReview && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+          <p className="font-semibold">Phân công cũ cần rà soát</p>
+          <p>Đang ghi nhận: {assignedTeachers.map((row) => row.user?.fullName ?? row.teacherId).join(", ")}. Hãy chọn một giáo viên phụ trách. Khi xác nhận, phân công của những người còn lại sẽ kết thúc; lịch sử vẫn được giữ.</p>
+        </div>}
+        <CustomSelect label="Giáo viên phụ trách" value={primaryId} disabled={!assignmentsEditable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setTeacherChanged(true); }} />
+        <p className="text-xs text-slate-500">Mỗi lớp–môn chỉ có một giáo viên phụ trách.</p>
       </section>
       {view && <section className="space-y-3 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">
         <h3 className="font-bold text-slate-900">Cấu hình sổ điểm</h3>

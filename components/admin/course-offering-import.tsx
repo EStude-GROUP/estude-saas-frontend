@@ -107,7 +107,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
         <p className="font-semibold">Cột trong tệp mẫu</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs leading-5">
           <li><b>CLASS_CODE</b>, <b>SUBJECT_CODE</b> (bắt buộc): mã lớp thuộc năm học đã chọn và mã môn học.</li>
-          <li><b>PRIMARY_TEACHER</b>, <b>CO_TEACHERS</b>: tên tài khoản giáo viên chính và đồng giảng (cách nhau bằng dấu phẩy). Có thể để trống.</li>
+          <li><b>PRIMARY_TEACHER</b>: tên tài khoản của một giáo viên phụ trách. Có thể để trống để phân công sau.</li>
           <li><b>DISPLAY_NAME</b>, <b>REGULAR_COLUMNS</b>: tùy chọn, để trống sẽ dùng tên tự động và cấu hình sổ điểm bên dưới.</li>
         </ul>
         <p className="mt-2 text-xs">Dòng lỗi được bỏ qua và báo lại; các dòng hợp lệ vẫn được tạo. Có thể import lại cùng tệp, dòng đã có sẽ được báo trùng.</p>

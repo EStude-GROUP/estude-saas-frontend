@@ -4,7 +4,7 @@ import { SubjectInactiveLabel } from "@/components/ui/subject-inactive-label";
 
 import { defineToolbarFilter, ResponsiveFilterToolbar } from "@/components/ui/responsive-filter-toolbar";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "@/components/ui/portal-link";
 import { Ban, Copy, Eye, LoaderCircle, Pencil, Play, Plus, Square, Upload } from "lucide-react";
 import { CourseOfferingEditor } from "./course-offering-editor";
@@ -23,7 +23,7 @@ import { DataTableFooter } from "@/components/ui/data-table-footer";
 import { academicDataService } from "@/lib/assessment-api";
 import { ApiError } from "@/lib/auth-api";
 import { courseCalendarFilters } from "@/lib/academic-calendar";
-import { courseExportPath, courseOfferingApi, maxBulkCourses, type CourseBulkResult, type CourseMembers, type CourseOffering, type CourseOfferingFilter, type CourseStatus, type CourseTeacherRole } from "@/lib/course-offering-api";
+import { courseExportPath, courseOfferingApi, maxBulkCourses, type CourseBulkResult, type CourseMembers, type CourseOffering, type CourseOfferingFilter, type CourseStatus } from "@/lib/course-offering-api";
 import type { AcademicYear, ClassRoster, GradeLevel, SchoolClass, Subject, Term } from "@/types/assessment";
 import { loadAccountDirectory } from "@/lib/account-directory";
 import type { User } from "@/types/auth";
@@ -77,8 +77,7 @@ export function CourseOfferingPanel() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState("");
   const [createTitle, setCreateTitle] = useState("");
-  const [createTeachers, setCreateTeachers] = useState([{ key: 0, teacherId: "", role: "PRIMARY_TEACHER" as CourseTeacherRole }]);
-  const nextTeacherKey = useRef(1);
+  const [createTeacherId, setCreateTeacherId] = useState("");
   const [createPolicy, setCreatePolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -128,6 +127,7 @@ export function CourseOfferingPanel() {
     const filters = courseCalendarFilters(window.location.search);
     setClassFilter(filters.classId); setYearFilter(filters.yearId);
     setTermFilter(filters.termId); setStatusFilter(filters.status);
+    setTeacherFilter(new URLSearchParams(window.location.search).get("teacherId") ?? "");
     setFiltersReady(true);
   }, []);
 
@@ -138,10 +138,11 @@ export function CourseOfferingPanel() {
     if (yearFilter) params.set("academicYearId", yearFilter);
     if (termFilter) params.set("termId", termFilter);
     if (classFilter) params.set("classId", classFilter);
+    if (teacherFilter) params.set("teacherId", teacherFilter);
     if (statusFilter && statusFilter !== "CANCELLED") params.set("status", statusFilter);
     const query = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  }, [filtersReady, yearFilter, termFilter, classFilter, statusFilter]);
+  }, [filtersReady, yearFilter, termFilter, classFilter, statusFilter, teacherFilter]);
 
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
@@ -212,16 +213,14 @@ export function CourseOfferingPanel() {
       .catch(() => undefined);
     return () => { active = false; };
   }, [createOpen, termId, classId, subjectId]);
-  const chosenTeachers = createTeachers.filter((row) => row.teacherId);
-  const teachersValid = new Set(chosenTeachers.map((row) => row.teacherId)).size === chosenTeachers.length && chosenTeachers.filter((row) => row.role === "PRIMARY_TEACHER").length <= 1;
   const policyValid = validGradePolicy(createPolicy);
-  const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && !alreadyAdded && teachersValid && policyValid;
+  const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && !alreadyAdded && policyValid;
   const defaultCreateTitle = [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ");
 
   function openCreate() {
     setCreateError("");
     setCreateTitle("");
-    setCreateTeachers([{ key: nextTeacherKey.current++, teacherId: "", role: "PRIMARY_TEACHER" }]);
+    setCreateTeacherId("");
     setCreatePolicy(defaultGradePolicy);
     setCreateOpen(true);
   }
@@ -236,7 +235,7 @@ export function CourseOfferingPanel() {
     if (busy || !canCreate) return;
     setBusy(true); setCreateError(""); setError(""); setMessage("");
     try {
-      await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: chosenTeachers.map(({ teacherId, role }) => ({ teacherId, role })), gradebook: createPolicy });
+      await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: createTeacherId ? [{ teacherId: createTeacherId, role: "PRIMARY_TEACHER" }] : [], gradebook: createPolicy });
       setSelectedId("");
       // Show the new course: filter to its class and term instead of losing it among all rows.
       setSearch(""); setSubmittedSearch(""); setSubjectFilter(""); setTeacherFilter(""); setAssignmentFilter(""); setStatusFilter(""); setGradeFilter("");
@@ -344,7 +343,7 @@ export function CourseOfferingPanel() {
                 <TableCell className="font-bold text-brand-700">{schoolClass?.name ?? "--"}</TableCell>
                 <TableCell>{years.find((year) => year.id === course.academicYearId)?.name ?? "--"}</TableCell>
                 <TableCell>{course.term?.name ?? terms.find((term) => term.id === course.termId)?.name ?? "--"}</TableCell>
-                <TableCell>{course.activeTeachers.length ? <ul className="space-y-1 text-sm">{course.activeTeachers.map((assignment) => <li key={assignment.teacherId}>{teachers.find((teacher) => teacher.id === assignment.teacherId)?.fullName ?? "Giáo viên đã phân công"}<span className="ml-1 text-xs text-slate-500">{assignment.role === "PRIMARY_TEACHER" ? "(chính)" : "(đồng giảng)"}</span></li>)}</ul> : <span className="text-sm text-slate-400">Chưa phân công</span>}</TableCell>
+                <TableCell>{course.activeTeachers.length ? <ul className="space-y-1 text-sm">{course.activeTeachers.map((assignment) => <li key={assignment.teacherId}>{teachers.find((teacher) => teacher.id === assignment.teacherId)?.fullName ?? "Giáo viên đã phân công"}<span className="ml-1 text-xs text-slate-500">{course.activeTeachers.length > 1 || assignment.role !== "PRIMARY_TEACHER" ? "(cần rà soát)" : ""}</span></li>)}</ul> : <span className="text-sm text-slate-400">Chưa phân công</span>}</TableCell>
                 <TableCell className="text-center">{course.activeStudentCount}</TableCell>
                 <TableCell><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${statusClass}`}>{courseStatusLabel(course)}</span></TableCell>
                 <TableCell><div className="flex justify-end gap-1">
@@ -380,14 +379,9 @@ export function CourseOfferingPanel() {
       </label>
       <p className="mt-1 text-xs text-slate-500">Để trống để dùng tên tự động.</p>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
-        <div className="flex items-center justify-between gap-3"><h3 className="font-bold text-slate-900">Giáo viên</h3><Button variant="outline" size="sm" disabled={busy} onClick={() => setCreateTeachers((rows) => [...rows, { key: nextTeacherKey.current++, teacherId: "", role: "CO_TEACHER" }])}><Plus className="size-4" />Thêm giáo viên</Button></div>
-        <div className="mt-3 space-y-3">{createTeachers.map((row, index) => <div key={row.key} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <CustomSelect label={`Giáo viên ${index + 1}`} value={row.teacherId} placeholder="Chọn giáo viên" searchable searchPlaceholder="Tìm giáo viên..." disabled={busy} options={teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName, disabled: createTeachers.some((other) => other.key !== row.key && other.teacherId === teacher.id) }))} onValueChange={(value) => setCreateTeachers((rows) => rows.map((other) => other.key === row.key ? { ...other, teacherId: value } : other))} />
-          <CustomSelect label={`Vai trò giáo viên ${index + 1}`} value={row.role} disabled={busy} options={[{ value: "PRIMARY_TEACHER", label: "Giáo viên chính", disabled: createTeachers.some((other) => other.key !== row.key && other.teacherId && other.role === "PRIMARY_TEACHER") }, { value: "CO_TEACHER", label: "Đồng giảng" }]} onValueChange={(value) => setCreateTeachers((rows) => rows.map((other) => other.key === row.key ? { ...other, role: value as CourseTeacherRole } : other))} />
-          <Button variant="ghost" disabled={busy} aria-label={`Bỏ giáo viên ${index + 1}`} onClick={() => setCreateTeachers((rows) => rows.length === 1 ? [{ ...row, teacherId: "", role: "PRIMARY_TEACHER" }] : rows.filter((other) => other.key !== row.key))}>Bỏ</Button>
-        </div>)}</div>
-        {!teachersValid && <p role="alert" className="mt-2 text-sm text-rose-700">Không chọn trùng giáo viên và chỉ phân công một giáo viên chính.</p>}
-        <p className="mt-2 text-xs text-slate-500">Có thể phân công sau. Cần có giáo viên chính trước khi bắt đầu giảng dạy.</p>
+        <h3 className="font-bold text-slate-900">Giáo viên phụ trách</h3>
+        <CustomSelect className="mt-3" label="Giáo viên" value={createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
+        <p className="mt-2 text-xs text-slate-500">Mỗi lớp–môn có một giáo viên phụ trách. Có thể phân công sau, trước khi bắt đầu giảng dạy.</p>
       </section>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">
         <h3 className="font-bold text-slate-900">Cấu hình sổ điểm</h3>
@@ -434,7 +428,7 @@ export function CourseOfferingPanel() {
     }} />
     <WorkbookImportModal open={teacherImportOpen} title="Import phân công giảng dạy" description="Gán giáo viên cho các môn đã có trong một học kỳ từ tệp Excel." permission="course_offerings.assign"
       scope={{ field: "termId", label: "Học kỳ", options: openTerms.map((term) => ({ value: term.id, label: `${term.name} · ${years.find((year) => year.id === term.academicYearId)?.name ?? ""}` })), initial: openTerms.find((term) => term.status === "ACTIVE")?.id ?? openTerms[0]?.id ?? "" }}
-      notes={<><p><b>Trang PHAN_CONG</b>: CLASS_CODE, SUBJECT_CODE (bắt buộc), PRIMARY_TEACHER, CO_TEACHERS (tên tài khoản, cách nhau bằng dấu phẩy).</p><p className="mt-1">Chỉ gán cho môn đã được tạo cho lớp. Mỗi dòng được áp dụng trọn vẹn hoặc không áp dụng; dòng lỗi được báo lại.</p></>}
+      notes={<><p><b>Trang PHAN_CONG</b>: CLASS_CODE, SUBJECT_CODE (bắt buộc), PRIMARY_TEACHER (tên tài khoản của một giáo viên phụ trách).</p><p className="mt-1">Mỗi lớp–môn chỉ có một giáo viên. Chỉ gán cho môn đã được tạo cho lớp; dòng lỗi được báo lại.</p></>}
       templatePath="/course-offerings/teacher-import-template" templateName="mau-phan-cong-giang-day.xlsx" uploadPath="/course-offerings/import-teachers"
       summary={(result) => `Đã phân công ${result.assignedCount ?? 0}/${result.totalRows} dòng, ${result.skippedCount ?? 0} dòng không có gì thay đổi.`}
       onClose={() => setTeacherImportOpen(false)} onImported={refresh} />

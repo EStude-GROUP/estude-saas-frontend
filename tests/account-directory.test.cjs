@@ -32,9 +32,10 @@ test('account directory includes all 1051 students with bounded concurrency and 
  await assert.rejects(failing.loadAccountDirectory('STUDENT'),/Page unavailable/);
 });
 test('create-course selector can choose the 101st teacher from page two',async t=>{
- const previousWindow=global.window;global.window={location:{search:'',pathname:'/admin/course-offerings'},history:{state:null,replaceState(){}}};
+ const previousWindow=global.window;global.window={location:{search:'?termId=term&teacherId=t100',pathname:'/admin/course-offerings'},history:{state:null,replaceState(){}}};
  const users=Array.from({length:101},(_,i)=>({id:'t'+i,fullName:'Teacher '+i}));
  const api=directory(users);
+ const pageFilters=[];
  const simple=tag=>function Fixture({children}) { return React.createElement(tag,null,children); };
  const overrides={
   '@/components/ui/portal-link':{__esModule:true,default:simple('a')},'lucide-react':new Proxy({},{get:()=>()=>null}),
@@ -58,16 +59,17 @@ test('create-course selector can choose the 101st teacher from page two',async t
   '@/lib/search-keyword':{matchesSearchKeyword:()=>true,normalizeSearchKeyword:()=>''},
   '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',isActive:true}],getSubjects:async()=>[{id:'subject',isActive:true}],getGradeLevels:async()=>[]}},
   '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':api,
-  '@/lib/course-offering-api':{courseExportPath:()=>'',courseOfferingApi:{page:async()=>({items:[],total:0,offset:0,limit:20}),readiness:async()=>({dbPrepared:true})}},
+  '@/lib/course-offering-api':{courseExportPath:()=>'',courseOfferingApi:{page:async filter=>{pageFilters.push(filter);return {items:[],total:0,offset:0,limit:20}},readiness:async()=>({dbPrepared:true})}},
  };
  const {CourseOfferingPanel}=load('components/admin/course-offering-panel.tsx',overrides);
  let ui;
  await act(async()=>{ui=create(React.createElement(CourseOfferingPanel));for(let i=0;i<5;i++) await new Promise(setImmediate)});
  t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow});
  await act(async()=>ui.root.findAllByType('button').find(n=>n.children.includes('Thêm môn cho lớp')).props.onClick());
- const selector=ui.root.findByProps({'aria-label':'Giáo viên 1'});
- assert.equal(selector.findAllByType('option').length,101);
+ const selector=ui.root.findByProps({'aria-label':'Giáo viên'});
+ assert.equal(selector.findAllByType('option').length,102);
  await act(async()=>selector.props.onChange({target:{value:'t100'}}));
- assert.equal(ui.root.findByProps({'aria-label':'Giáo viên 1'}).props.value,'t100');
+ assert.equal(ui.root.findByProps({'aria-label':'Giáo viên'}).props.value,'t100');
  assert.equal(api.requests.length,2);
+ assert.ok(pageFilters.some(filter=>filter.teacherId==='t100'&&filter.termId==='term'));
 });
