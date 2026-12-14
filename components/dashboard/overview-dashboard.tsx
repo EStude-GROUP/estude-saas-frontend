@@ -18,7 +18,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { dashboardService } from "@/lib/dashboard-api";
-import type { User } from "@/types/auth";
+import type { User, UserRole } from "@/types/auth";
 import type { DashboardMetric, DashboardOverview } from "@/types/dashboard";
 import { Button } from "@/components/ui/button";
 
@@ -31,6 +31,18 @@ const metricIcons = {
   questions: BookOpenCheck,
   exams: CalendarDays,
 } as const;
+
+const roleLabels: Record<UserRole, string> = {
+  ADMIN: "Quản trị viên",
+  TEACHER: "Giáo viên",
+  STUDENT: "Học sinh",
+  PARENT: "Phụ huynh",
+};
+
+function activityDescription(item: DashboardOverview["recentActivity"][number]): string {
+  if (item.category !== "user") return item.description;
+  return item.description.replace(/^(ADMIN|TEACHER|STUDENT|PARENT)(?=\s*·|$)/, (role) => roleLabels[role as UserRole]);
+}
 
 function MetricCard({ metric }: { metric: DashboardMetric }) {
   const Icon = metricIcons[metric.key as keyof typeof metricIcons] ?? CircleUserRound;
@@ -245,7 +257,7 @@ function RecentActivity({ items, onOpen }: { items: DashboardOverview["recentAct
             <span className={`relative grid size-8 shrink-0 place-items-center rounded-lg ${item.category === "user" ? "bg-brand-50 text-brand-600" : "bg-violet-50 text-violet-600"}`}>
               {item.category === "user" ? <UserRoundPlus className="size-4" /> : <BookOpenCheck className="size-4" />}
             </span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-700">{item.title}</span><span className="mt-0.5 block truncate text-xs text-slate-500">{item.description}</span><span className="mt-1 block text-[11px] font-medium text-slate-500">{formatRelativeTime(item.occurredAt)}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-700">{item.title}</span><span className="mt-0.5 block truncate text-xs text-slate-500">{activityDescription(item)}</span><span className="mt-1 block text-[11px] font-medium text-slate-500">{formatRelativeTime(item.occurredAt)}</span></span>
           </Button>
         )) : <div className="py-10 text-center text-sm text-slate-400">Chưa có hoạt động mới</div>}
       </div>
