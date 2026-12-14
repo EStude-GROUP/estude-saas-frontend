@@ -339,7 +339,6 @@ export function StudentFlashcardsPage() {
                         data-testid={`flashcard-rating-${rating.value}`}
                       >
                         <span className="block text-sm font-black">{rating.value} · {rating.label}</span>
-                        <span className="mt-0.5 block text-xs opacity-80">{rating.detail}</span>
                       </Button>
                     ))}
                   </div>
