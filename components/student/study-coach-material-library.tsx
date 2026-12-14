@@ -148,7 +148,7 @@ export function StudyCoachMaterialLibrary({ capabilities, mastery = null, histor
       setUploadPhase("processing");
       await studyCoachService.processMaterial(session.material.id);
       await load(1, true);
-      notify("Tài liệu đã được xếp hàng. AI đang xử lý trong nền.", { key: "study-coach-upload" });
+      notify("Đã nhận tài liệu. Study Coach đang chuẩn bị nội dung học tập cho bạn.", { key: "study-coach-upload" });
       setFile(null);
       setSubjectId("");
       setUploadOpen(false);
@@ -173,7 +173,7 @@ export function StudyCoachMaterialLibrary({ capabilities, mastery = null, histor
       }
       await studyCoachService.processMaterial(materialId);
       await load(page, true);
-      notify("Tài liệu đã được xếp hàng xử lý.", { key: `process-${materialId}` });
+      notify("Study Coach đã nhận yêu cầu chuẩn bị nội dung.", { key: `process-${materialId}` });
     } catch (cause) {
       const message = materialError(cause, "Không thể xử lý tài liệu lúc này.");
       notify(message, { key: `process-${materialId}`, variant: "error" });
@@ -234,7 +234,7 @@ export function StudyCoachMaterialLibrary({ capabilities, mastery = null, histor
         <Button disabled={!processingEnabled} onClick={() => setUploadOpen((open) => !open)} aria-expanded={uploadOpen} aria-controls="study-coach-upload-form"><Plus className="size-4" /> Tải tài liệu</Button>
       </div>
 
-      {!processingEnabled ? <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">Dịch vụ xử lý tài liệu chưa được cấu hình đầy đủ. Bạn vẫn có thể sử dụng nội dung đã xử lý trước đó.</p> : null}
+      {!processingEnabled ? <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">Chưa thể chuẩn bị tài liệu mới. Bạn vẫn học được những tài liệu đã sẵn sàng.</p> : null}
 
       {uploadOpen ? (
         <div id="study-coach-upload-form" className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5">
@@ -250,9 +250,9 @@ export function StudyCoachMaterialLibrary({ capabilities, mastery = null, histor
               {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.vietnameseName || subject.name}</option>)}
             </Select>
           </div>
-          {busy ? <div className="mt-4" aria-live="polite"><p className="text-sm font-bold text-brand-700">{uploadPhase === "authorizing" ? "Đang chuẩn bị tải lên..." : uploadPhase === "uploading" ? `Đang tải lên... ${uploadPercent}%` : uploadPhase === "confirming" ? "Đang xác nhận tệp..." : "AI đang phân tích tài liệu..."}</p>{uploadPhase === "uploading" ? <progress className="mt-2 h-2 w-full accent-blue-600" max={100} value={uploadPercent}>{uploadPercent}%</progress> : null}</div> : null}
+          {busy ? <div className="mt-4" aria-live="polite"><p className="text-sm font-bold text-brand-700">{uploadPhase === "authorizing" ? "Đang chuẩn bị tải lên..." : uploadPhase === "uploading" ? `Đang tải lên... ${uploadPercent}%` : uploadPhase === "confirming" ? "Đang xác nhận tệp..." : "Đang chuẩn bị nội dung học tập…"}</p>{uploadPhase === "uploading" ? <progress className="mt-2 h-2 w-full accent-blue-600" max={100} value={uploadPercent}>{uploadPercent}%</progress> : null}</div> : null}
           {uploadError ? <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{uploadError}</p> : null}
-          <div className="mt-4 flex flex-wrap gap-2"><Button disabled={!file || !subjectId || busy || Boolean(fileError)} onClick={() => void submitUpload()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <UploadCloud className="size-4" />} Tải lên và xử lý</Button><Button variant="ghost" disabled={busy} onClick={() => setUploadOpen(false)}>Hủy</Button></div>
+          <div className="mt-4 flex flex-wrap gap-2"><Button disabled={!file || !subjectId || busy || Boolean(fileError)} onClick={() => void submitUpload()}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <UploadCloud className="size-4" />} Tải lên để học</Button><Button variant="ghost" disabled={busy} onClick={() => setUploadOpen(false)}>Hủy</Button></div>
         </div>
       ) : null}
 
@@ -261,7 +261,7 @@ export function StudyCoachMaterialLibrary({ capabilities, mastery = null, histor
         <Select label="Trạng thái học" value={learningFilter} disabled={mastery === null} onChange={(event) => setLearningFilter(event.target.value as LearningStatus | "ALL")}><option value="ALL">Tất cả</option>{Object.entries(learningLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
         <Select label="Sắp xếp" value={sort} onChange={(event) => setSort(event.target.value)}><option value="priority">Ưu tiên học tiếp</option><option value="newest">Tài liệu mới nhất</option><option value="name">Tên tài liệu</option></Select>
       </div>
-      <p className="mt-2 text-xs text-slate-500">Tìm kiếm và lọc trên toàn bộ thư viện đã tải. {mastery === null ? "Tiến độ chưa khả dụng; bộ lọc trạng thái học tạm tắt." : "Mỗi tài liệu có kết quả riêng, kể cả khi trùng tên."}</p>
+      {mastery === null ? <p className="mt-2 text-xs text-slate-500">Chưa tải được tiến độ; bộ lọc trạng thái học tạm tắt.</p> : null}
       {loading ? <MaterialSkeleton /> : null}
       {!loading && error ? <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-5" role="alert"><p className="font-bold text-rose-800">{error}</p><Button variant="outline" className="mt-3" onClick={() => void load(page)}><RotateCcw className="size-4" /> Thử lại</Button></div> : null}
       {!loading && !loadFailed && result?.items.length === 0 ? <div className="mt-5 rounded-2xl bg-slate-50 p-6 text-center"><FileText className="mx-auto size-8 text-slate-400" /><p className="mt-3 font-black text-slate-800">{allMaterials.length ? "Không tìm thấy tài liệu phù hợp" : "Bạn chưa có tài liệu học tập"}</p><p className="mt-1 text-sm text-slate-500">{allMaterials.length ? "Thử tên khác hoặc bỏ bộ lọc." : "Tải lên tài liệu đầu tiên để bắt đầu học cùng Study Coach."}</p></div> : null}
@@ -280,12 +280,12 @@ function MaterialCard({ material, concepts, attempts, capabilities, processing, 
   return <article className="flex min-h-64 flex-col rounded-2xl border border-slate-200 p-4" data-testid={`material-${material.lifecycle.toLowerCase()}`}>
     <span className={`w-fit rounded-full border px-2.5 py-1 text-xs font-black ${materialLifecycleTones[material.lifecycle]}`} aria-live={material.lifecycle === "PROCESSING" ? "polite" : undefined}>{materialLifecycleLabels[material.lifecycle]}</span>
     <h3 title={material.title} className="mt-3 line-clamp-2 break-words font-black text-slate-950 [overflow-wrap:anywhere]">{material.title}</h3>
-    {material.readyForStudy ? concepts ? <div className="mt-3 space-y-3"><p className="text-sm font-bold text-slate-700">{concepts.length} nội dung kiến thức · {learningLabels[learningStatus(concepts)]}</p><MasteryDistribution items={concepts} compact /><p className="text-xs text-slate-500">{summarizeConcepts(concepts).evaluated}/{concepts.length} nội dung đã đủ thông tin đánh giá</p>{attempts ? <p className="text-xs text-slate-600">{practiceAccuracy(attempts) === null ? "Chưa có câu trả lời trong lịch sử được trả về" : `Trả lời đúng ${practiceAccuracy(attempts)}% · trong lịch sử tối đa 100 bài gần nhất`}</p> : <p className="text-xs text-slate-500">Chưa tải được kết quả luyện tập.</p>}</div> : <p className="mt-3 text-sm text-slate-500">Chưa tải được tiến độ tài liệu.</p> : null}
+    {material.readyForStudy ? concepts ? <div className="mt-3 space-y-3"><p className="text-sm font-bold text-slate-700">{concepts.length} nội dung kiến thức · {learningLabels[learningStatus(concepts)]}</p><MasteryDistribution items={concepts} compact /><p className="text-xs text-slate-500">{summarizeConcepts(concepts).evaluated}/{concepts.length} nội dung đã có đánh giá</p>{attempts ? <p className="text-xs text-slate-600">{practiceAccuracy(attempts) === null ? "Chưa có kết quả luyện tập gần đây" : `Trả lời đúng ${practiceAccuracy(attempts)}% · tối đa 100 bài gần nhất`}</p> : <p className="text-xs text-slate-500">Chưa tải được kết quả luyện tập.</p>}</div> : <p className="mt-3 text-sm text-slate-500">Chưa tải được tiến độ tài liệu.</p> : null}
     <details className="mt-3 text-xs text-slate-500"><summary className="cursor-pointer py-1 font-bold">Thông tin tệp</summary><p className="mt-1 break-words [overflow-wrap:anywhere]">{material.title}</p><p className="mt-1">PDF · {formatFileSize(material.size)} · Tải lên {new Intl.DateTimeFormat("vi-VN").format(new Date(material.createdAt))}</p></details>
     {failure ? <p className="mt-2 text-xs text-rose-700">{failure}</p> : null}{material.lifecycle === "UPLOAD_PENDING" ? <p className="mt-2 text-xs text-slate-500">Tệp chưa được xác nhận. Thử xác nhận tải lên; nếu tệp chưa tải xong, hãy xóa mục này và tải lại.</p> : null}
     <div className="mt-auto flex flex-wrap gap-2 pt-4">
       <Button variant={material.readyForStudy ? "primary" : "outline"} disabled={deleting} onClick={onOpen}>{material.readyForStudy ? concepts && summarizeConcepts(concepts).practiced ? "Tiếp tục học" : "Bắt đầu học" : "Xem chi tiết"}</Button>
-      {canProcess && capabilities.processing.enabled ? <Button variant="secondary" disabled={busy} onClick={onProcess}>{processing ? <LoaderCircle className="size-4 animate-spin" /> : null}{material.lifecycle === "UPLOAD_PENDING" ? "Xác nhận tải lên" : material.lifecycle === "FAILED" ? "Thử xử lý lại" : "Xử lý"}</Button> : null}
+      {canProcess && capabilities.processing.enabled ? <Button variant="secondary" disabled={busy} onClick={onProcess}>{processing ? <LoaderCircle className="size-4 animate-spin" /> : null}{material.lifecycle === "UPLOAD_PENDING" ? "Xác nhận tải lên" : material.lifecycle === "FAILED" ? "Thử lại" : "Chuẩn bị nội dung"}</Button> : null}
       {material.lifecycle === "PROCESSING" ? <Button variant="danger" disabled={busy} onClick={onCancel}>{cancelling ? <LoaderCircle className="size-4 animate-spin" /> : <XCircle className="size-4" />}{cancelling ? "Đang hủy..." : "Hủy xử lý"}</Button> : null}
       {canDelete ? <Button variant="danger" disabled={busy} onClick={onDelete}>{deleting ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}{deleting ? "Đang xóa..." : "Xóa"}</Button> : null}
       {material.readyForStudy && capabilities.flashcards.enabled ? <Button variant="ghost" disabled={deleting} onClick={onFlashcards}>Thẻ ghi nhớ</Button> : null}

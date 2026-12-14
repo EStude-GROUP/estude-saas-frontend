@@ -1,3 +1,4 @@
+import { studentError } from "@/lib/study-coach-view";
 import { ApiError } from "@/lib/auth-api";
 import type { DocumentQaLimits, DocumentQaMessage } from "@/types/document-qa";
 
@@ -64,11 +65,12 @@ export function newRequestId(): string {
 
 export function qaErrorMessage(cause: unknown): { message: string; limitReached: boolean } {
   if (cause instanceof ApiError) {
-    if (cause.code === QA_LIMIT_CODE) return { message: cause.message, limitReached: true };
+    if (cause.code === QA_LIMIT_CODE) return { message: "Bạn đã dùng hết lượt hỏi hiện tại. Hãy quay lại khi có lượt mới.", limitReached: true };
+    if (cause.code === QA_QUEUE_CODE) return { message: "Study Coach đang bận. Bạn hãy thử lại sau một chút.", limitReached: false };
     if (cause.status === 404) return { message: "Bạn không còn quyền hỏi về tài liệu này hoặc tài liệu đã bị gỡ.", limitReached: false };
-    return { message: cause.message, limitReached: false };
+    return { message: studentError(cause, "Chưa gửi được câu hỏi. Bạn hãy thử lại."), limitReached: false };
   }
-  return { message: cause instanceof Error ? cause.message : "Không thể gửi câu hỏi lúc này.", limitReached: false };
+  return { message: "Chưa gửi được câu hỏi. Bạn hãy kiểm tra mạng và thử lại.", limitReached: false };
 }
 
 /** True at each index where a message starts a new conversation (never at 0). */
@@ -88,6 +90,6 @@ export function continuesConversation(messages: DocumentQaMessage[], now = Date.
 export function conversationHint(messages: DocumentQaMessage[], startNew: boolean, now = Date.now()): string {
   if (!messages.length) return "";
   if (startNew) return "Câu hỏi tiếp theo sẽ bắt đầu chủ đề mới, không dựa trên các câu trước.";
-  if (continuesConversation(messages, now)) return `Câu hỏi ngắn như "còn ví dụ thì sao?" sẽ được hiểu theo ${CONTEXT_TURNS} câu gần nhất trong chủ đề này.`;
+  if (continuesConversation(messages, now)) return `Bạn có thể hỏi tiếp, ví dụ: "Cho mình thêm ví dụ nhé".`;
   return "";
 }

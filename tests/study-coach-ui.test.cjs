@@ -101,7 +101,8 @@ test("mastery explains evidence, shows filter counts and filters locally", async
   const calls = [];
   const item = { conceptId: "concept", conceptName: "Tế bào", topicId: "topic", documentId: "doc", masteryScore: 0.4, evidenceCount: 3, correctEvidence: 1, incorrectEvidence: 2, state: "NEEDS_SUPPORT", targetDifficulty: "EASY", updatedAt: new Date().toISOString() };
   const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", { getMastery: async (query) => { calls.push(query); return { items: calls.length === 1 ? [item] : [], total: calls.length === 1 ? 1 : 0, policy: { minimumEvidenceRequired: 3 }, activity: { flashcardReviewCount: 12, quizAnswerCount: 3, flashcardSessionCount: 2, quizCompletionCount: 1, totalCompletedSessions: 3, totalActivityCount: 3 } }; }, getMaterial: async () => ({ id: "doc", title: "cells.pdf", readyForStudy: true }) }, { materialId: "doc" });
-  assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Cần ôn lại/); assert.match(ui.text(), /Củng cố kiến thức nền/); assert.match(ui.text(), /Cách Study Coach đánh giá/); assert.match(ui.text(), /Bằng chứng luyện tập/); assert.match(ui.text(), /1 đúng · 2 sai \(trọng số\)/); assert.match(ui.text(), /40%/);
+  assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Cần ôn lại/); assert.match(ui.text(), /Bạn nên xem lại kiến thức cơ bản/); assert.match(ui.text(), /Study Coach đánh giá bạn như thế nào?/); assert.match(ui.text(), /Kết quả luyện tập/); assert.match(ui.text(), /Đã có đủ kết quả để đánh giá/);
+  assert.doesNotMatch(ui.text(), /trọng số|bằng chứng/); assert.match(ui.text(), /40%/);
   await act(async () => { ui.button("Nắm rất vững").props.onClick(); await flush(); });
   assert.deepEqual(calls, [{ documentId: "doc" }]); assert.match(ui.text(), /Không có nội dung thuộc mức đã chọn/);
 
@@ -116,7 +117,7 @@ test("mastery gives neutral next steps before there is enough evidence", async (
   assert.match(ui.text(), /Bắt đầu hành trình học tập/);
   assert.match(ui.text(), /Bắt đầu luyện tập/);
   assert.match(ui.text(), /Chưa đủ thông tin đánh giá/);
-  assert.doesNotMatch(ui.text(), /Ước lượng 50%/);
+  assert.doesNotMatch(ui.text(), /Mức hiểu bài: 50%/);
   assert.doesNotMatch(ui.text(), /Ôn lại kiến thức nền/);
 });
 
@@ -150,9 +151,9 @@ test("insights render safe ready/fallback states, preserve action order and prev
   const pending = new Promise((resolve) => { resolvePost = resolve; });
   const api = { getCapabilities: async () => capabilities(), getMaterials: async () => materialPage(), getMastery: async () => insightProgress(), getInsights: async () => ({ items: current ? [current] : [], total: current ? 1 : 0 }), generateInsight: async () => { posts += 1; return pending; } };
   const ui = await renderComponent(t, "components/student/study-coach-insights-page.tsx", "StudyCoachInsightsPage", api);
-  const generate = ui.button("Tạo phân tích");
+  const generate = ui.button("Xem nhận xét");
   await act(async () => { generate.props.onClick(); generate.props.onClick(); await flush(); });
-  assert.equal(posts, 1); assert.match(ui.text(), /Đang tạo/);
+  assert.equal(posts, 1); assert.match(ui.text(), /Đang chuẩn bị nhận xét/);
   await act(async () => { resolvePost(insight("FALLBACK")); await flush(); });
   assert.match(ui.text(), /nhận định tạm thời/i); assert.match(ui.text(), /Làm bài luyện/); assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Nên ưu tiên ôn lại/); assert.doesNotMatch(ui.text(), /Ngôn ngữ phân tích|English/);
 });
@@ -170,16 +171,16 @@ test("insights distinguish document scope and treat the backend disabled flag as
   const scopeSelect = ui.renderer.root.findAllByType("select")[0];
   await act(async () => { scopeSelect.props.onChange({ target: { value: "DOCUMENT" } }); await flush(); });
   assert.equal(calls.at(-1)[0].scope, "DOCUMENT"); assert.equal(calls.at(-1)[0].documentId, "doc");
-  await act(async () => { ui.button("Tạo phân tích").props.onClick(); await flush(); });
-  assert.equal(posts, 1); assert.match(ui.text(), /Phân tích học tập đang tạm ngừng/); assert.doesNotMatch(ui.text(), /AI failed/i);
+  await act(async () => { ui.button("Xem nhận xét").props.onClick(); await flush(); });
+  assert.equal(posts, 1); assert.match(ui.text(), /Nhận xét học tập đang tạm ngừng/); assert.doesNotMatch(ui.text(), /AI failed/i);
 });
 
 test("insights with no evidence show objective guidance instead of strengths or weaknesses", async (t) => {
   const emptyInsight = { ...insight("INSUFFICIENT_DATA", "DOCUMENT"), summary: "Chưa đủ dữ liệu", strengths: [], weakAreas: [], progress: [], nextActions: [], mastery: insightProgress(false).items, quiz: { attemptCount: 0, completedAttempts: 0, questionCount: 0, score: 0, answeredCount: 0, correctCount: 0, incorrectCount: 0, accuracy: null, meanResponseTimeMs: null }, flashcards: { reviewCount: 0, againCount: 0, hardCount: 0, goodCount: 0, easyCount: 0 } };
   const api = { getCapabilities: async () => capabilities(), getMaterials: async () => materialPage(), getMastery: async () => insightProgress(false), getInsights: async () => ({ items: [emptyInsight], total: 1 }) };
   const ui = await renderComponent(t, "components/student/study-coach-insights-page.tsx", "StudyCoachInsightsPage", api, { search: "?documentId=doc" });
-  assert.match(ui.text(), /Chưa đủ kết quả để đánh giá khách quan/);
-  assert.match(ui.text(), /Mỗi khái niệm cần ít nhất 3 lượt đánh giá/);
+  assert.match(ui.text(), /Hãy luyện tập để biết bạn hiểu bài đến đâu/);
+  assert.match(ui.text(), /Dựa trên kết quả luyện tập của bạn/);
   assert.ok(ui.button("Làm bài luyện"));
   assert.ok(ui.button("Ôn thẻ ghi nhớ"));
   assert.doesNotMatch(ui.text(), /Điểm mạnh|Cần củng cố/);

@@ -45,12 +45,12 @@ test('request ids are unique and long enough for the server', () => {
 
 test('errors are turned into messages the student can act on', () => {
   const limit = new ApiError('Bạn đã dùng hết 20 lượt', 429, [], view.QA_LIMIT_CODE, 3600);
-  assert.deepEqual(view.qaErrorMessage(limit), { message: 'Bạn đã dùng hết 20 lượt', limitReached: true });
+  assert.deepEqual(view.qaErrorMessage(limit), { message: 'Bạn đã dùng hết lượt hỏi hiện tại. Hãy quay lại khi có lượt mới.', limitReached: true });
   assert.equal(view.qaErrorMessage(new ApiError('x', 404)).limitReached, false);
   assert.match(view.qaErrorMessage(new ApiError('x', 404)).message, /không còn quyền/);
-  assert.equal(view.qaErrorMessage(new ApiError('Máy chủ lỗi', 503)).message, 'Máy chủ lỗi');
-  assert.equal(view.qaErrorMessage(new Error('mất mạng')).message, 'mất mạng');
-  assert.match(view.qaErrorMessage('lạ').message, /Không thể gửi/);
+  assert.match(view.qaErrorMessage(new ApiError('Máy chủ lỗi', 503)).message, /thử lại sau/);
+  assert.match(view.qaErrorMessage(new Error('mất mạng')).message, /kiểm tra mạng/);
+  assert.match(view.qaErrorMessage('lạ').message, /Chưa gửi được/);
 });
 
 const result = { message: { id: 'm1' }, limits: { limit: 20, used: 1, remaining: 19, resetsAt: null } };
@@ -101,7 +101,7 @@ test('a conversation continues for two hours after the last answer', () => {
 
 test('the hint says what the next question will be read against', () => {
   assert.equal(view.conversationHint([], false), '');
-  assert.match(view.conversationHint([msg('a', 5)], false), /3 câu gần nhất/);
+  assert.match(view.conversationHint([msg('a', 5)], false), /Bạn có thể hỏi tiếp/);
   assert.match(view.conversationHint([msg('a', 5)], true), /chủ đề mới/);
   assert.equal(view.conversationHint([msg('a', 500)], false), '');
 });

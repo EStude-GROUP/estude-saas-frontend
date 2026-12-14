@@ -116,7 +116,7 @@ test('when the server says the limit is reached, the message is shown and the al
   const r = await mount(t);
   await write(r, 'Một câu hỏi nữa');
   await submit(r);
-  assert.match(text(r), /Bạn đã dùng hết 20 lượt hỏi tài liệu/);
+  assert.match(text(r), /Bạn đã dùng hết lượt hỏi hiện tại/);
   assert.equal(calls.limits, 1);
   await act(async () => {});
   assert.equal(field(r).props.disabled, true, 'the box closes once the allowance is known to be spent');
@@ -127,7 +127,7 @@ test('a failed question keeps the text and the next try gets a fresh request id'
   const r = await mount(t);
   await write(r, 'Đạo hàm của x là gì?');
   await submit(r);
-  assert.match(text(r), /Kết quả AI không đạt kiểm tra/);
+  assert.match(text(r), /thử lại sau/);
   assert.equal(field(r).props.value, 'Đạo hàm của x là gì?', 'the question is kept so it can be sent again');
   await submit(r);
   assert.equal(calls.ask.length, 2);
@@ -166,14 +166,14 @@ test('questions on different topics are separated, those on one topic are not', 
 test('a follow-up hint is shown while the conversation is still fresh', async (t) => {
   stub(history([fresh('a', 'c1', 5)], 1), () => { throw new Error('unused'); });
   const r = await mount(t);
-  assert.match(text(r), /còn ví dụ thì sao/);
+  assert.match(text(r), /Cho mình thêm ví dụ nhé/);
   assert.ok(button(r, 'Chủ đề mới'), 'a recent conversation can be left');
 });
 
 test('an old conversation offers neither a hint nor a topic switch', async (t) => {
   stub(history([fresh('a', 'c1', 60 * 5)], 1), () => { throw new Error('unused'); });
   const r = await mount(t);
-  assert.doesNotMatch(text(r), /còn ví dụ thì sao/);
+  assert.doesNotMatch(text(r), /Cho mình thêm ví dụ nhé/);
   assert.equal(button(r, 'Chủ đề mới'), undefined);
 });
 
@@ -206,7 +206,7 @@ test('the topic switch survives a failed question', async (t) => {
   await act(async () => button(r, 'Chủ đề mới').props.onClick());
   await write(r, 'Một vấn đề khác hẳn');
   await submit(r);
-  assert.match(text(r), /Lỗi tạm thời/);
+  assert.match(text(r), /thử lại sau/);
   await submit(r);
   assert.deepEqual(calls.ask.map((c) => c.newConversation), [true, true], 'the retry must still start a new topic');
 });

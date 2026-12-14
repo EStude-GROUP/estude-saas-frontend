@@ -8,11 +8,11 @@ import type {
 
 export const materialLifecycleLabels: Record<StudyCoachMaterialLifecycle, string> = {
   UPLOAD_PENDING: "Đang chờ tải lên",
-  READY_TO_PROCESS: "Đã tải lên · Đang chờ xử lý",
-  PROCESSING: "AI đang phân tích tài liệu...",
+  READY_TO_PROCESS: "Đã tải lên · Chờ chuẩn bị nội dung",
+  PROCESSING: "Đang chuẩn bị nội dung học tập…",
   CANCELLED: "Đã hủy xử lý",
   READY: "Sẵn sàng học",
-  FAILED: "Không thể xử lý tài liệu",
+  FAILED: "Chưa chuẩn bị được nội dung học tập",
   UNAVAILABLE: "Tài liệu tạm thời không khả dụng",
 };
 
@@ -42,24 +42,24 @@ export const conceptImportanceLabels = {
 const publicFailureLabels: Record<string, string> = {
   AI_QUOTA_EXCEEDED: "Hạn mức AI của trường chưa đủ để tạo thêm nội dung. Vui lòng liên hệ nhà trường; bộ hiện có vẫn học được.",
   STUDY_NO_NEW_CONTENT: "Chưa tìm được nội dung mới đủ khác biệt từ tài liệu. Bạn có thể tiếp tục ôn bộ hiện có.",
-  EMPTY_DOCUMENT: "Tài liệu không có nội dung văn bản để phân tích.",
+  EMPTY_DOCUMENT: "Chưa tìm thấy chữ trong tài liệu. Bạn hãy chọn PDF có thể đọc được nội dung.",
   DOCUMENT_TOO_LARGE: "Nội dung tài liệu vượt giới hạn xử lý hiện tại.",
   INVALID_PDF: "Tệp PDF không hợp lệ hoặc không thể đọc.",
   INVALID_DOCUMENT: "Tệp PDF không hợp lệ, bị thiếu hoặc không thể đọc.",
   UNSUPPORTED_FILE_TYPE: "Định dạng tài liệu này chưa được hỗ trợ.",
   MISSING_SUBJECT: "Môn học của tài liệu không còn khả dụng.",
-  AI_TIMEOUT: "Dịch vụ phân tích chưa phản hồi kịp thời.",
-  AI_UNAVAILABLE: "Dịch vụ phân tích tạm thời không khả dụng.",
-  AI_RATE_LIMIT: "Dịch vụ phân tích đang quá tải. Hệ thống sẽ thử lại có giới hạn.",
-  AI_CONFIGURATION_ERROR: "Dịch vụ AI chưa được cấu hình đúng. Vui lòng liên hệ quản trị viên.",
-  AI_REQUEST_INVALID: "Yêu cầu phân tích chưa tương thích với dịch vụ AI. Vui lòng thử lại sau khi hệ thống được cập nhật.",
-  TEMPORARY_PROVIDER_ERROR: "Dịch vụ phân tích tạm thời không khả dụng.",
+  AI_TIMEOUT: "Study Coach trả lời chậm hơn thường lệ. Bạn hãy thử lại sau.",
+  AI_UNAVAILABLE: "Study Coach đang gặp sự cố. Bạn hãy thử lại sau.",
+  AI_RATE_LIMIT: "Study Coach đang bận. Nội dung sẽ được thử chuẩn bị lại.",
+  AI_CONFIGURATION_ERROR: "Tính năng AI chưa sẵn sàng. Bạn hãy nhờ thầy cô hỗ trợ.",
+  AI_REQUEST_INVALID: "Study Coach chưa đọc được tài liệu này. Bạn hãy thử lại sau.",
+  TEMPORARY_PROVIDER_ERROR: "Study Coach đang gặp sự cố. Bạn hãy thử lại sau.",
   TRANSIENT_STORAGE_ERROR: "Chưa thể đọc tài liệu từ kho lưu trữ.",
-  STORAGE_CONFIGURATION_ERROR: "Kho tài liệu chưa được cấu hình đúng. Vui lòng liên hệ quản trị viên.",
-  INVALID_AI_OUTPUT: "AI chưa tạo được bộ học tập hợp lệ. Bạn có thể thử xử lý lại.",
-  SOURCE_REFERENCE_INVALID: "Trích dẫn do AI tạo chưa khớp nội dung tài liệu nên chưa thể tạo bộ học tập. Bạn có thể thử xử lý lại.",
+  STORAGE_CONFIGURATION_ERROR: "Chưa mở được tài liệu. Bạn hãy nhờ thầy cô hỗ trợ.",
+  INVALID_AI_OUTPUT: "Chưa chuẩn bị được nội dung học tập. Bạn có thể thử lại.",
+  SOURCE_REFERENCE_INVALID: "Chưa đối chiếu được nội dung với tài liệu gốc. Bạn có thể thử chuẩn bị lại.",
   PERSISTENCE_ERROR: "Chưa thể lưu trọn vẹn nội dung học tập.",
-  RETRY_LIMIT_EXCEEDED: "Đã hết số lần thử xử lý tự động.",
+  RETRY_LIMIT_EXCEEDED: "Study Coach đã thử lại nhưng chưa hoàn tất. Bạn có thể bấm thử lại.",
   USER_CANCELLED: "Bạn đã hủy lần xử lý này. Có thể bắt đầu xử lý lại khi cần.",
 };
 
@@ -72,7 +72,7 @@ export function publicFailureMessage(code: string | null): string | null {
     PDF_PAGE_LIMIT: "DOCUMENT_TOO_LARGE", PDF_TEXT_LIMIT: "DOCUMENT_TOO_LARGE", PDF_CHUNK_LIMIT: "DOCUMENT_TOO_LARGE",
     STUDY_LEASE_EXPIRED: "RETRY_LIMIT_EXCEEDED",
   };
-  return publicFailureLabels[aliases[code] ?? code] ?? (code.startsWith("AI_HTTP_5") ? publicFailureLabels.TEMPORARY_PROVIDER_ERROR : "Không thể hoàn tất xử lý tài liệu. Bạn có thể thử xử lý lại.");
+  return publicFailureLabels[aliases[code] ?? code] ?? (code.startsWith("AI_HTTP_5") ? publicFailureLabels.TEMPORARY_PROVIDER_ERROR : "Chưa chuẩn bị xong nội dung học tập. Bạn có thể thử lại.");
 }
 
 export function formatFileSize(size: number): string {
@@ -126,24 +126,24 @@ export function actionHref(action: InsightActionType, documentId?: string): stri
 }
 
 export function studentError(cause: unknown, fallback: string): string {
-  if (!(cause instanceof ApiError)) return cause instanceof Error ? cause.message : fallback;
+  if (!(cause instanceof ApiError)) return fallback;
   if (cause.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-  if (cause.status === 0) return "Bạn đang ngoại tuyến. Hãy kiểm tra mạng rồi thử lại.";
-  if (cause.status === 403) return "Bạn không có quyền truy cập nội dung này.";
-  if (cause.status === 404) return "Nội dung không còn tồn tại hoặc bạn không có quyền truy cập.";
-  if (cause.status === 409) return "Dữ liệu đã thay đổi. Hãy tải lại trạng thái mới nhất.";
-  if (cause.status === 413) return "Phạm vi học tập quá lớn để phân tích trong một lần.";
+  if (cause.status === 0) return "Chưa kết nối được mạng. Bạn hãy kiểm tra mạng rồi thử lại.";
+  if (cause.status === 403) return "Bạn chưa được phép xem nội dung này. Hãy nhờ thầy cô hỗ trợ.";
+  if (cause.status === 404) return "Chưa mở được nội dung này. Bạn hãy quay lại danh sách hoặc nhờ thầy cô hỗ trợ.";
+  if (cause.status === 409) return "Nội dung vừa được cập nhật. Bạn hãy tải lại trang.";
+  if (cause.status === 413) return "Có quá nhiều nội dung trong lần này. Bạn hãy chọn ít nội dung hơn.";
   if (cause.status === 429) return "Bạn thao tác quá nhanh. Vui lòng thử lại sau.";
   if (cause.status >= 500) return "Study Coach tạm thời chưa phản hồi. Vui lòng thử lại sau.";
-  return cause.message || fallback;
+  return cause.code && (publicFailureLabels[cause.code] || cause.code.startsWith("AI_")) ? publicFailureMessage(cause.code) ?? fallback : fallback;
 }
 
 export function materialError(cause: unknown, fallback: string): string {
   if (cause instanceof ApiError) {
-    if (cause.status === 403 && /hết hạn/i.test(cause.message)) return cause.message;
+    if (cause.status === 403 && /hết hạn/i.test(cause.message)) return "Lượt tải tệp đã hết hạn. Bạn hãy tải lại tài liệu.";
     if (cause.status === 404) return "Không tìm thấy tài liệu.";
-    if (cause.status === 409) return "Tài liệu đang được xử lý. Vui lòng thử lại sau.";
-    if (cause.status === 413) return "Tài liệu vượt quá giới hạn 50 MB.";
+    if (cause.status === 409) return "Nội dung học tập đang được chuẩn bị. Bạn hãy quay lại sau.";
+    if (cause.status === 413) return "PDF được tải lên tối đa 10 MB. Bạn hãy chọn tệp nhỏ hơn.";
   }
   return studentError(cause, fallback);
 }

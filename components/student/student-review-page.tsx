@@ -1,5 +1,7 @@
 "use client";
 
+import { studentError } from "@/lib/study-coach-view";
+
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -88,9 +90,7 @@ export function StudentExamReviewPanel({
       .then(setOverview)
       .catch((cause) =>
         setError(
-          cause instanceof Error
-            ? cause.message
-            : "Không thể tải danh sách ôn tập",
+          studentError(cause, "Chưa tải được danh sách ôn tập. Bạn hãy thử lại."),
         ),
       )
       .finally(() => setLoading(false));
@@ -190,7 +190,7 @@ export function StudentExamReviewPanel({
           </span>
           <div>
             <p className={`text-xs font-black uppercase tracking-[0.14em] ${reviewItems.length ? "text-rose-600" : "text-emerald-600"}`}>
-              {reviewItems.length ? "Cảnh báo kết quả học tập" : "Kết quả học tập"}
+              {reviewItems.length ? "Nội dung nên ôn lại" : "Kết quả học tập"}
             </p>
             <h1 className="mt-1 text-xl font-black text-slate-950 sm:text-2xl">
               {reviewItems.length
@@ -201,9 +201,9 @@ export function StudentExamReviewPanel({
             </h1>
             <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-600">
               {reviewItems.length
-                ? "Ưu tiên các bài có điểm thấp trước. Với mỗi bài, bạn có thể xem lại kiến thức hoặc bắt đầu luyện tập ngay."
+                ? "Hãy bắt đầu từ bài bạn cần củng cố. Bạn có thể xem lại kiến thức hoặc luyện tập ngay."
                 : optionalReviewItems.length
-                  ? "Kết quả của bạn đã đạt ngưỡng cơ bản. Bạn vẫn có thể chọn bài còn câu sai để AI tạo gợi ý ôn tập cá nhân."
+                  ? "Bạn có thể chọn bài còn câu chưa đúng để xem gợi ý ôn tập."
                   : "Các bài có câu trả lời chưa đúng sẽ xuất hiện tại đây để bạn chủ động củng cố kiến thức."}
             </p>
           </div>
@@ -219,9 +219,9 @@ export function StudentExamReviewPanel({
           </span>
           <div>
             <p className="text-xs font-black uppercase tracking-[0.14em] text-brand-700">AI Study Coach</p>
-            <h2 className="mt-1 text-lg font-black text-slate-950">Ôn tập bằng Flashcards</h2>
+            <h2 className="mt-1 text-lg font-black text-slate-950">Ôn tập bằng thẻ ghi nhớ</h2>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              Học thẻ mới, ôn thẻ đến hạn và tự đánh giá mức độ ghi nhớ theo lịch lặp lại ngắt quãng.
+              Học thẻ mới và ôn lại đúng lúc để nhớ bài lâu hơn.
             </p>
           </div>
         </div>

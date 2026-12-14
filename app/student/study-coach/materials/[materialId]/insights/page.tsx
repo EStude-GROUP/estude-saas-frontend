@@ -3,8 +3,8 @@ import { RoleGate } from "@/components/auth/role-gate";
 import { StudyCoachInsightsPage } from "@/components/student/study-coach-insights-page";
 
 export const metadata: Metadata = {
-  title: "Phân tích học tập · Study Coach",
-  description: "Xem phân tích học tập theo tài liệu đã chọn.",
+  title: "Nhận xét học tập · Study Coach",
+  description: "Xem nhận xét học tập theo tài liệu đã chọn.",
 };
 
 export default function StudyCoachMaterialInsightsRoute() {

@@ -90,13 +90,15 @@ và nhãn trọng tâm/bổ trợ, độc lập với mastery. Có thể tắt m
 outline/graph. Chú giải và chữ giúp tránh phụ thuộc riêng vào màu.
 
 NEW không có % kết luận năng lực; missing/error mastery không bị gán NEW hoặc 0%.
-Đánh giá chỉ hiện khi ID khớp. Bằng chứng lẻ ghi rõ trọng số, không phải số câu;
-ước lượng không phải điểm kiểm tra. Không suy ra tiến bộ theo thời gian từ một state.
+Đánh giá chỉ hiện khi ID khớp. UI học sinh dùng “Mức độ hiểu bài” và hướng dẫn
+luyện tập thêm; không đưa số lẻ trọng số hoặc mốc thuật toán lên màn học. Các giá
+trị kỹ thuật vẫn giữ nguyên trong API. Mức hiểu bài không phải điểm kiểm tra;
+không suy ra tiến bộ theo thời gian từ một state.
 
 API `/study-coach/insights?scope=DOCUMENT&documentId=...` chỉ đọc recommendation
 đã lưu khi capability bật. Chỉ dùng insight fresh, đúng document scope, concept ID
 hiện có, action type được bật, theo priority backend. Khu vực cuối trang và panel
-concept có nhãn **Đề xuất từ hệ thống** khi có action hợp lệ. Action đầu bị tắt
+concept có nhãn **Gợi ý học tiếp** khi có action hợp lệ. Action đầu bị tắt
 không che các action hợp lệ phía sau. Không generate insight mới.
 
 Các lối tắt khác ghi rõ phạm vi **toàn bộ tài liệu**:

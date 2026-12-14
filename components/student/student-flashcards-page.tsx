@@ -1,11 +1,12 @@
 "use client";
 
+import { studentError } from "@/lib/study-coach-view";
+
 import {
   ArrowLeft,
   BookOpenCheck,
   BrainCircuit,
   CheckCircle2,
-  Clock3,
   LoaderCircle,
   RotateCcw,
 } from "lucide-react";
@@ -135,7 +136,7 @@ export function StudentFlashcardsPage() {
           });
         }
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Không thể tải flashcard.");
+        setError(studentError(cause, "Chưa tải được thẻ ghi nhớ. Bạn hãy thử lại."));
       } finally {
         setLoading(false);
       }
@@ -201,7 +202,7 @@ export function StudentFlashcardsPage() {
           : null,
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể ghi nhận kết quả ôn tập.");
+      setError(studentError(cause, "Chưa lưu được kết quả ôn tập. Bạn hãy thử gửi lại."));
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -224,7 +225,7 @@ export function StudentFlashcardsPage() {
           </p>
           <h1 className="mt-1 text-2xl font-black text-slate-950">Thẻ ghi nhớ</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Tự nhớ câu trả lời trước, sau đó lật thẻ và đánh giá mức độ ghi nhớ.
+            Thử nhớ câu trả lời, rồi lật thẻ để kiểm tra nhé.
           </p>
         </div>
         <p className="text-sm font-bold text-slate-500">
@@ -236,13 +237,13 @@ export function StudentFlashcardsPage() {
         <div className="mt-5 grid min-h-80 place-items-center rounded-2xl border border-slate-200 bg-white" aria-live="polite">
           <div className="text-center">
             <LoaderCircle className="mx-auto size-8 animate-spin text-brand-600" />
-            <p className="mt-3 text-sm font-bold text-slate-500">Đang chuẩn bị phiên học...</p>
+            <p className="mt-3 text-sm font-bold text-slate-500">Đang chuẩn bị thẻ ghi nhớ…</p>
           </div>
         </div>
       ) : error && !current ? (
         <StatePanel
           icon={RotateCcw}
-          title="Không thể tải flashcard"
+          title="Chưa tải được thẻ ghi nhớ"
           detail={error}
           action="Thử lại"
           onAction={() => void loadQueue()}
@@ -250,7 +251,7 @@ export function StudentFlashcardsPage() {
       ) : complete ? (
         <StatePanel
           icon={CheckCircle2}
-          title="Hoàn thành phiên học"
+          title="Bạn đã ôn xong lượt này"
           detail={`Bạn đã ôn ${reviewed}/${initialTotal} thẻ. Lịch ôn tiếp theo đã được lưu.`}
           action="Ôn lại tất cả thẻ"
           onAction={() => void loadQueue(true, "ALL")}
@@ -258,12 +259,12 @@ export function StudentFlashcardsPage() {
       ) : !current ? (
         <StatePanel
           icon={BookOpenCheck}
-          title="Chưa có flashcard cần học"
+          title="Chưa có thẻ ghi nhớ cần ôn"
           detail={
             queue?.totalAvailable === 0
               ? "Tài liệu này chưa có thẻ ghi nhớ để ôn tập."
               : queue?.newCount
-              ? "Không thể tạo phiên từ các thẻ hiện có. Vui lòng thử lại."
+              ? "Chưa mở được các thẻ này. Bạn hãy thử lại."
               : "Bạn đã ôn hết các thẻ đến hạn và hiện không còn thẻ mới."
           }
           action={queue?.totalCards ? "Ôn lại tất cả thẻ" : documentId ? "Quay lại tài liệu" : "Tải tài liệu"}
@@ -286,19 +287,19 @@ export function StudentFlashcardsPage() {
           <article data-testid="flashcard-card" className="mx-auto mt-5 max-w-4xl rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-10">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black text-brand-700">
-                {current.concept.title || "Khái niệm"}
+                {current.concept.title || "Nội dung kiến thức"}
               </span>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
                 {current.queueKind === "DUE"
                   ? "Đến hạn"
                   : current.queueKind === "NEW"
                     ? "Thẻ mới"
-                    : "Ôn chủ động"}
+                    : "Ôn thêm"}
               </span>
               <span className="text-xs text-slate-400">{current.document.name}</span>
             </div>
 
-            {attempts[current.id] ? <p className="mt-5 text-sm font-semibold text-amber-700">Ôn lại thẻ khó · đã gặp {attempts[current.id]}/3 lượt trong phiên</p> : null}
+            {attempts[current.id] ? <p className="mt-5 text-sm font-semibold text-amber-700">Ôn lại thẻ khó · đã gặp {attempts[current.id]}/3 lần trong lượt ôn này</p> : null}
           <p className="mt-8 text-xs font-black uppercase tracking-[0.14em] text-slate-400">Câu hỏi</p>
             <h2 className="mt-3 text-xl font-black leading-8 text-slate-950 sm:text-2xl">
               {current.front}
@@ -365,9 +366,6 @@ export function StudentFlashcardsPage() {
             )}
           </article>
 
-          <div className="mx-auto mt-4 flex max-w-4xl items-center justify-center gap-2 text-xs text-slate-400">
-            <Clock3 className="size-4" /> Lịch ôn tiếp theo được tự động sắp xếp theo mức ghi nhớ bạn chọn.
-          </div>
         </>
       )}
     </StudentShell>

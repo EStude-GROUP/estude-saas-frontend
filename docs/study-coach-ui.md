@@ -186,3 +186,101 @@ in `tests/student-ui.test.cjs`, plus TypeScript checks for both clients.
 
 Bản đồ kiến thức tương tác, mapping ID/quan hệ, tích hợp mastery và kiểm thử local:
 [Study Coach Knowledge Map](study-coach-knowledge-map.md).
+
+## Rút gọn chú thích UI (local)
+
+Dashboard bỏ lời dẫn và chú thích lặp dưới các chỉ số. Thư viện giữ thông báo
+thiếu dữ liệu và phạm vi lịch sử; bỏ diễn giải tìm kiếm thông thường. Tiến độ
+thu giải thích biểu đồ vào “Cách đọc biểu đồ”. Knowledge Map thu chú giải và
+bằng chứng vào mục mở rộng; panel bỏ lời dẫn lặp, giữ hướng quan hệ và nguồn.
+Khi panel khái niệm đang hiện, các nút học tài liệu không lặp lại ở cuối trang.
+Quiz, flashcards, phân tích và tạo thêm nội dung cũng rút gọn hướng dẫn tĩnh.
+Không đổi nội dung AI, thuật toán, số liệu, luồng học hoặc API. Chưa push/deploy.
+
+Kiểm tra lượt rút gọn: 97/97 tests Study Coach PASS; TypeScript, ESLint và Next
+production build PASS. FE/BE local HTTP 200. Chưa xác minh lại bằng hình ảnh vì
+trình duyệt của phiên không khả dụng.
+
+## Câu chữ dành cho học sinh
+
+Phạm vi: dashboard, thư viện/chi tiết tài liệu, bản đồ/chi tiết nội dung kiến thức,
+thẻ ghi nhớ, bài luyện/kết quả, tiến độ, nhận xét, ôn tập bài kiểm tra và hỏi đáp AI.
+Giữ các chỉnh sửa rút gọn UI trước đó. Chưa commit, push hoặc deploy.
+
+Không có translation catalogue/i18n chung cho Study Coach hiện tại. Câu chữ tĩnh
+được sửa ở component/helper gốc; tên biến, enum, API, dữ liệu lưu và thuật toán
+không đổi. `lib/study-coach-copy.ts` chuẩn hóa ba template nhận xét backend đã có
+và các thuật ngữ tiếng Anh trong nhận xét; không viết lại câu hỏi, đáp án, nội
+dung kiến thức hay trích dẫn. Không sửa prompt AI hoặc gọi Gemini trong task.
+
+### Thuật ngữ và ví dụ trước/sau
+
+| Trước | Sau | Ngữ cảnh |
+| --- | --- | --- |
+| Khái niệm | Nội dung kiến thức | Tên mục và nhãn UI, không sửa tên kiến thức trong dữ liệu |
+| Ước lượng 71% | Mức hiểu bài: 71% | Giữ số backend; phần giải thích nêu không phải điểm ở trường |
+| Cần thêm bằng chứng · hiện 0,5/3 | Hãy luyện tập thêm để được đánh giá | Không biến trọng số thành số câu |
+| Mỗi khái niệm cần ít nhất 3 lượt đánh giá | Dựa trên kết quả luyện tập của bạn | Không gọi mốc trọng số là số lượt |
+| AI đang phân tích tài liệu | Đang chuẩn bị nội dung học tập | Loading/trạng thái |
+| Tạo thêm flashcard | Tạo thêm thẻ ghi nhớ | Nút giữ cùng hành động |
+| Xem phân tích học tập | Xem nhận xét học tập | Khác nút Xem tiến độ, giữ đúng đích |
+| Đề xuất từ hệ thống | Gợi ý học tiếp | Không thay cách chọn/sắp action |
+| Hoàn thành phiên học | Bạn đã ôn xong lượt này | Không hiện hoàn thành trước phản hồi thành công |
+| Cảnh báo kết quả học tập | Nội dung nên ôn lại | Tab ôn tập bài kiểm tra |
+| Kết quả có độ bất định | Đây là nhận xét tham khảo | Chỉ template đã biết, giữ giới hạn so với đánh giá giáo viên |
+| Lỗi provider/network/SQL thô | Chưa gửi được… / kiểm tra mạng / thử lại / nhờ thầy cô | Error boundary theo status/code, không đổi kết quả request |
+
+Giữ các mức STRONG/PROFICIENT/DEVELOPING/NEEDS_SUPPORT/NEW từ backend. Mức hiện tại
+không biến thành kết luận tiến bộ. NEW không phải học yếu; lỗi tải đánh giá không
+đồng nghĩa chưa học. Tỷ lệ trả lời đúng giữ mẫu số câu đã trả lời trong bài đã nộp;
+biểu đồ dùng tổng số câu gồm bỏ trống, ghi rõ riêng. Giới hạn 100 bài gần nhất vẫn
+được hiển thị khi áp dụng. Không tính lại bất kỳ số liệu nào.
+
+### Giải thích theo mức độ cần thiết
+
+- Nội dung chính: mức hiểu bài, việc nên làm tiếp, kết quả đã nộp và lỗi có hướng dẫn.
+- Mục mở rộng “Study Coach đánh giá bạn như thế nào?”: tỷ lệ trả lời đúng, mức hiểu
+  bài không phải điểm chính thức, thẻ ghi nhớ và tình trạng cần luyện tập thêm.
+- “Tìm hiểu thêm về cách đánh giá”/“Cách đọc biểu đồ”/“Chú giải bản đồ”: phạm vi tài
+  liệu, khác biệt độ khó giữa các bài, màu/quan hệ và kết quả hiện tại so với thay
+  đổi qua thời gian. Không yêu cầu người học hiểu thuật toán để sử dụng.
+- Trọng số bằng chứng, mốc minimumEvidenceRequired và phân loại vẫn nằm trong API
+  và tài liệu kỹ thuật, không hiển thị số lẻ như số câu hay lượt học.
+
+### File chính của lượt viết lại
+
+- `lib/study-coach-copy.ts` (mới), `lib/study-coach-view.ts`,
+  `lib/study-coach-progress.ts`, `lib/document-qa-view.ts`, `lib/document-qa-api.ts`.
+- `components/student/study-coach-{home-page,material-library,material-detail-page,
+  practice-generation,knowledge-map-page,knowledge-graph,concept-detail,mastery-page,
+  progress-ui,insights-page}.tsx`.
+- `components/student/student-{flashcards-page,quiz-page,review-page,
+  practice-attempt-result-page}.tsx`, `components/student/document-qa-panel.tsx`.
+- Tiêu đề route insights và knowledge-map trong `app/student/study-coach/`.
+- Các test Study Coach/hỏi đáp cập nhật selector/nhãn; thêm
+  `tests/study-coach-copy.test.cjs` kiểm lỗi kỹ thuật không rò lên UI, giới hạn nguồn
+  và nhận xét cũ được chuẩn hóa mà không bịa kết quả/tiến bộ.
+
+### Nội dung giữ nguyên và giới hạn
+
+Nội dung do AI tạo, lời giải, đáp án, định nghĩa, trích dẫn và tên nội dung được
+giữ nguyên. Chúng có thể còn dùng từ chuyên môn của môn học; thay tự động có thể
+làm sai nghĩa. Văn phong của nhận xét AI tự do chưa được kiểm soát hoàn toàn;
+chỉ chuyển thuật ngữ/template đã xác định. Muốn chuẩn hóa sâu hơn cần xem xét
+prompt riêng, ngoài phạm vi task này. Log/chẩn đoán backend hiện có không đổi.
+
+Cấu trúc responsive không thiết kế lại; nút và nhãn dài vẫn dùng wrap/chiều cao
+linh hoạt hiện có. Browser của phiên không khả dụng nên chưa kiểm tra trực tiếp
+lại desktop/mobile hoặc có ảnh mới. Không báo responsive đã pass khi chưa xem.
+Kết quả kiểm tra của lượt viết lại:
+
+- Toàn bộ frontend: `npm test` **605/605 PASS**.
+- Sau khi bổ sung câu nhắc chờ cho hàng đợi AI bận: bộ copy + hỏi đáp
+  **34/34 PASS**, gồm kiểm tra không đổ lỗi học sinh hoặc nhầm với hết lượt hỏi.
+- TypeScript `tsc --noEmit`, ESLint trên các file liên quan và Next production
+  build: PASS (kiểm tra lại bản cuối sau khi build sinh types).
+- `git diff --check`: PASS. API trường local và backend readiness: HTTP 200.
+- Chưa chạy lại browser desktop/mobile vì công cụ browser báo không khả dụng.
+  Không có ảnh mới; không dùng ảnh cũ để minh họa như bản đã kiểm chứng.
+- Không chạy Go suite vì không sửa backend; không migration, gọi Gemini, commit,
+  push hoặc deploy production trong lượt này.

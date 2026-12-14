@@ -39,7 +39,7 @@ export async function askWithQueueRetry(
       const queued = cause instanceof ApiError && cause.status === 429 && cause.code === QA_QUEUE_CODE;
       if (!queued || attempt >= max) throw cause;
       const waitSeconds = Math.min(60, Math.max(3, cause.retryAfterSeconds ?? 10));
-      options.onQueued?.({ message: cause.message, waitSeconds, attempt: attempt + 1 });
+      options.onQueued?.({ message: "Study Coach đang bận. Bạn hãy chờ một chút nhé.", waitSeconds, attempt: attempt + 1 });
       await sleep(waitSeconds * 1000);
     }
   }

@@ -104,9 +104,9 @@ const click = async (button) => act(async () => { assert.ok(button); button.prop
 test("outline selects one concept, retains full definition and relation direction, and routes activities at document scope", async (t) => {
   const ui = await mount(t);
   assert.match(ui.text(), /Hệ thống hóa kiến thức/); assert.doesNotMatch(ui.text(), /Mô tả Trùng tên/);
-  await click(ui.label("Xem khái niệm: Trùng tên"));
+  await click(ui.label("Xem nội dung kiến thức: Trùng tên"));
   assert.match(ui.text(), /Mô tả Trùng tên/); assert.match(ui.text(), /là kiến thức nền cho/);
-  assert.match(ui.text(), /trọng số bằng chứng, không phải số câu/); assert.match(ui.text(), /Củng cố kiến thức nền/);
+  assert.match(ui.text(), /Đã có đủ kết quả luyện tập để đánh giá/); assert.match(ui.text(), /Bạn nên xem lại kiến thức cơ bản/);
   await click(ui.button("Luyện tập tài liệu")); assert.deepEqual(ui.calls.routes, ["/student/study-coach/materials/doc/quiz"]);
   assert.equal(ui.calls.ask, 0); assert.equal(ui.calls.history, 0);
 });
@@ -115,7 +115,7 @@ test("view switches, concept selection, zoom/pan/reset and cross-topic navigatio
   await click(ui.button("Bản đồ kiến thức"));
   assert.equal(ui.renderer.root.findAllByProps({ "data-testid": "knowledge-graph-node" }).filter((n) => n.type === "button").length, 3);
   await click(ui.label("Mở chủ đề: Chủ đề t1"));
-  await click(ui.label("Xem khái niệm: Trùng tên · Cần ôn lại"));
+  await click(ui.label("Xem nội dung kiến thức: Trùng tên · Cần ôn lại"));
   const transform = () => ui.renderer.root.findByProps({ "data-testid": "knowledge-graph-transform" }).props.transform;
   const before = transform(); await click(ui.label("Phóng to bản đồ")); assert.notEqual(transform(), before);
   const afterZoom = transform();
@@ -135,19 +135,19 @@ test("search expands result topics and combines filters without dropping same-na
   const search = ui.renderer.root.findAllByType("input").find((n) => n.props.type === "search");
   await act(async () => { search.props.onChange({ target: { value: "trùng tên" } }); await flush(); });
   assert.equal(ui.renderer.root.findAllByType("button").filter((n) => n.props["aria-expanded"] === true && n.props["aria-controls"]?.startsWith("knowledge-topic-")).length, 2);
-  assert.match(ui.text(), /2\/4 khái niệm phù hợp/);
+  assert.match(ui.text(), /2\/4 nội dung kiến thức phù hợp/);
   const { Select } = require("../components/ui/form-control.tsx");
-  const filter = () => ui.renderer.root.findAllByType(Select).find((n) => n.props.label === "Mức độ nắm vững");
+  const filter = () => ui.renderer.root.findAllByType(Select).find((n) => n.props.label === "Mức độ hiểu bài");
   await act(async () => { filter().props.onChange({ target: { value: "NEEDS_SUPPORT" } }); await flush(); });
-  assert.match(ui.text(), /1\/4 khái niệm phù hợp/);
+  assert.match(ui.text(), /1\/4 nội dung kiến thức phù hợp/);
   await act(async () => { search.props.onChange({ target: { value: "không tồn tại" } }); await flush(); });
   assert.match(ui.text(), /Không tìm thấy kiến thức phù hợp/);
   await click(ui.button("Xóa bộ lọc")); assert.doesNotMatch(ui.text(), /Không tìm thấy kiến thức phù hợp/);
 });
 
 test("opening AI prepares an editable draft and reads history without asking or regenerating", async (t) => {
-  const ui = await mount(t); await click(ui.label("Xem khái niệm: Trùng tên"));
-  await click(ui.button("Hỏi AI về khái niệm"));
+  const ui = await mount(t); await click(ui.label("Xem nội dung kiến thức: Trùng tên"));
+  await click(ui.button("Hỏi AI về nội dung kiến thức"));
   const draft = ui.renderer.root.findByType("textarea");
   assert.match(draft.props.value, /Trùng tên.*Chủ đề t1/); assert.equal(ui.calls.history, 1); assert.equal(ui.calls.ask, 0);
   await act(async () => { draft.props.onChange({ target: { value: "Câu hỏi do học sinh chỉnh sửa" } }); });
@@ -155,23 +155,23 @@ test("opening AI prepares an editable draft and reads history without asking or 
   assert.equal(ui.calls.map, 1); assert.equal(ui.calls.ask, 0);
 });
 test("new and unavailable mastery remain neutral; no estimated 0 or 50 percent is fabricated", async (t) => {
-  const ui = await mount(t); await click(ui.label("Xem khái niệm: Nội dung bổ trợ"));
-  assert.match(ui.text(), /Chưa đủ thông tin đánh giá/); assert.doesNotMatch(ui.text(), /Ước lượng \d+%/);
-  assert.match(ui.text(), /Bằng chứng hiện có: 0,5\/3/);
+  const ui = await mount(t); await click(ui.label("Xem nội dung kiến thức: Nội dung bổ trợ"));
+  assert.match(ui.text(), /Chưa đủ thông tin đánh giá/); assert.doesNotMatch(ui.text(), /Mức hiểu bài: \d+%/);
+  assert.match(ui.text(), /Làm thêm bài luyện/);
 });
 test("mastery API failure preserves exploration and disables conclusions about student weakness", async (t) => {
   const ui = await mount(t, { progressFailure: true });
-  assert.match(ui.text(), /Chưa tải được kết quả học tập/); await click(ui.label("Xem khái niệm: Trùng tên"));
-  assert.match(ui.text(), /Chưa có dữ liệu đánh giá khả dụng/); assert.doesNotMatch(ui.text(), /Ước lượng \d+%/);
+  assert.match(ui.text(), /Chưa tải được kết quả học tập/); await click(ui.label("Xem nội dung kiến thức: Trùng tên"));
+  assert.match(ui.text(), /Chưa tải được kết quả đánh giá/); assert.doesNotMatch(ui.text(), /Mức hiểu bài: \d+%/);
   assert.match(ui.text(), /Mô tả Trùng tên/);
 });
 test("disabled map capability makes no map/mastery calls; disabled activities have no action buttons", async (t) => {
   const ui = await mount(t, { capabilities: { knowledgeMap: false } });
-  assert.match(ui.text(), /Bản đồ kiến thức chưa khả dụng/); assert.equal(ui.calls.map, 0); assert.equal(ui.calls.progress, 0);
+  assert.match(ui.text(), /Chưa mở được bản đồ kiến thức/); assert.equal(ui.calls.map, 0); assert.equal(ui.calls.progress, 0);
 });
 test("disabled quiz, flashcards and mastery hide their actions without blocking knowledge", async (t) => {
   const ui = await mount(t, { capabilities: { quiz: false, flashcards: false, mastery: false } });
-  await click(ui.label("Xem khái niệm: Trùng tên")); assert.equal(ui.button("Luyện tập tài liệu"), undefined);
+  await click(ui.label("Xem nội dung kiến thức: Trùng tên")); assert.equal(ui.button("Luyện tập tài liệu"), undefined);
   assert.equal(ui.button("Ôn thẻ tài liệu"), undefined); assert.equal(ui.button("Xem tiến độ"), undefined); assert.equal(ui.calls.progress, 0);
 });
 for (const status of [404, 409, 503]) test(`map ${status} error offers an explicit retry without misclassifying mastery`, async (t) => {
@@ -188,7 +188,7 @@ test("loading state waits for capabilities and a mismatched document response is
 });
 test("a topic without concepts or relations remains available in graph overview", async (t) => {
   const ui = await mount(t, { map: { ...fixture(), topics: [topic("empty", [])], relations: [] } });
-  assert.match(ui.text(), /Chưa có khái niệm/); await click(ui.button("Bản đồ kiến thức"));
+  assert.match(ui.text(), /Chưa có nội dung kiến thức/); await click(ui.button("Bản đồ kiến thức"));
   assert.ok(ui.label("Mở chủ đề: Chủ đề empty")); assert.equal(ui.calls.ask, 0);
 });
 
@@ -199,24 +199,24 @@ test("fresh stored recommendations honor scope, IDs, backend priority and disabl
     { conceptId: "a", conceptName: "A", documentId: "doc", actionType: "PRACTICE", priority: 3, reason: "practice stored A" },
   ] };
   const ui = await mount(t, { insight, capabilities: { flashcards: false } });
-  assert.match(ui.text(), /Đề xuất từ hệ thống/); assert.match(ui.text(), /practice stored C/); assert.doesNotMatch(ui.text(), /review stored/);
-  await click(ui.label("Xem khái niệm: Trùng tên")); assert.match(ui.text(), /practice stored A/);
+  assert.match(ui.text(), /Gợi ý học tiếp/); assert.match(ui.text(), /practice stored C/); assert.doesNotMatch(ui.text(), /review stored/);
+  await click(ui.label("Xem nội dung kiến thức: Trùng tên")); assert.match(ui.text(), /practice stored A/);
   assert.equal(ui.calls.insights, 1); assert.equal(ui.calls.ask, 0);
 });
 for (const change of [{ isFresh: false }, { documentId: "another" }, { scope: "STUDENT" }]) test(`inapplicable insight ${JSON.stringify(change)} cannot become a knowledge recommendation`, async (t) => {
   const ui = await mount(t, { insight: { scope: "DOCUMENT", documentId: "doc", isFresh: true, nextActions: [{ conceptId: "a", conceptName: "A", documentId: "doc", actionType: "PRACTICE", priority: 1, reason: "not applicable" }], ...change } });
-  assert.doesNotMatch(ui.text(), /Đề xuất từ hệ thống/); assert.ok(ui.button("Luyện tập tài liệu")); assert.equal(ui.calls.ask, 0);
+  assert.doesNotMatch(ui.text(), /Gợi ý học tiếp/); assert.ok(ui.button("Luyện tập tài liệu")); assert.equal(ui.calls.ask, 0);
 });
 test("the detail column collapses, and selecting a concept opens it again", async (t) => {
   const ui = await mount(t); await click(ui.button("Ẩn phần chi tiết"));
   assert.doesNotMatch(ui.text(), /Khám phá từng khái niệm/); assert.ok(ui.button("Hiện phần chi tiết"));
-  await click(ui.label("Xem khái niệm: Trùng tên")); assert.match(ui.text(), /Mô tả Trùng tên/);
+  await click(ui.label("Xem nội dung kiến thức: Trùng tên")); assert.match(ui.text(), /Mô tả Trùng tên/);
   assert.equal(ui.renderer.root.findAllByType("aside").length, 1);
 });
 
 for (const lifecycle of ["PROCESSING", "FAILED", "READY_TO_PROCESS", "CANCELLED"]) test(`map error restores the actual material ${lifecycle} state instead of calling every 409 processing`, async (t) => {
   const ui = await mount(t, { failure: new ApiError("not ready", 409), material: { id: "doc", readyForStudy: false, lifecycle, failureCode: lifecycle === "FAILED" ? "SOURCE_REFERENCE_INVALID" : null } });
-  const messages = { PROCESSING: /AI đang phân tích tài liệu/, FAILED: /Không thể xử lý tài liệu/, READY_TO_PROCESS: /Đang chờ xử lý/, CANCELLED: /Đã hủy xử lý/ };
+  const messages = { PROCESSING: /Đang chuẩn bị nội dung học tập/, FAILED: /Chưa chuẩn bị được nội dung học tập/, READY_TO_PROCESS: /Chờ chuẩn bị nội dung/, CANCELLED: /Đã hủy xử lý/ };
   assert.match(ui.text(), messages[lifecycle]);
   assert.equal(ui.renderer.root.findAllByProps({ "data-testid": "knowledge-map" }).length, 0);
 });

@@ -82,7 +82,7 @@ test("uses the available question bank, starts once on double click, and renders
   assert.equal(ui.calls.start[0].length, 2);
   await act(async () => { pending.resolve(attempt()); await flush(); });
   assert.match(ui.text(), /Single question/);
-  assert.match(ui.text(), /Lựa chọn một đáp án/);
+  assert.match(ui.text(), /Chọn một đáp án/);
   assert.doesNotMatch(ui.text(), /SINGLE_CHOICE/);
   assert.doesNotMatch(ui.text(), /correctOption/);
 });
@@ -95,7 +95,7 @@ test("supports single, multiple and true-false interaction with progress and fin
   assert.match(ui.text(), /Multiple question/);
   assert.doesNotMatch(ui.text(), /Chính xác|Chưa chính xác/);
   await act(async () => { ui.button("One").props.onClick(); await flush(); ui.button("Three").props.onClick(); await flush(); });
-  assert.match(ui.text(), /Lựa chọn nhiều đáp án/);
+  assert.match(ui.text(), /Chọn các đáp án đúng/);
   await act(async () => { ui.button("Xác nhận và sang câu tiếp").props.onClick(); await flush(); });
   assert.deepEqual(ui.calls.answer[1][2], [0, 2]);
   await act(async () => { ui.button("Đúng").props.onClick(); await flush(); });
@@ -161,7 +161,8 @@ test("retries a failed answer with the same clientEventId and prevents double su
   await act(async () => { ui.button("Cell Quiz").props.onClick(); await flush(); });
   await act(async () => { ui.button("Bắt đầu làm bài").props.onClick(); await flush(); });
   await act(async () => { ui.button("Alpha").props.onClick(); await flush(); });
-  assert.match(ui.text(), /Network lost/);
+  assert.match(ui.text(), /Không thể gửi câu trả lời/);
+  assert.doesNotMatch(ui.text(), /Network lost/);
   await act(async () => { const retry = ui.button("Gửi lại câu trả lời"); retry.props.onClick(); retry.props.onClick(); await flush(); });
   assert.equal(ui.calls.answer.length, 2);
   assert.equal(ui.calls.answer[0][3], ui.calls.answer[1][3]);
@@ -187,7 +188,8 @@ test("retries final submission with one stable event ID and blocks double click"
   await act(async () => { ui.button("Bỏ qua / Câu tiếp").props.onClick(); await flush(); });
   await act(async () => { ui.button("Bỏ qua / Câu tiếp").props.onClick(); await flush(); });
   await act(async () => { ui.button("Nộp bài").props.onClick(); await flush(); });
-  assert.match(ui.text(), /Submit timeout/);
+  assert.match(ui.text(), /Chưa nộp được bài luyện/);
+  assert.doesNotMatch(ui.text(), /Submit timeout/);
   await act(async () => { const retry = ui.button("Thử nộp lại"); retry.props.onClick(); retry.props.onClick(); await flush(); });
   assert.equal(ui.calls.submit.length, 2);
   assert.equal(ui.calls.submit[0][1], ui.calls.submit[1][1]);

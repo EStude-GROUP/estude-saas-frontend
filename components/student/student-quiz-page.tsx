@@ -1,5 +1,7 @@
 "use client";
 
+import { studentError } from "@/lib/study-coach-view";
+
 import { ArrowLeft, Bookmark, BookmarkCheck, CalendarClock, CheckCircle2, CircleHelp, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "@/lib/portal-navigation";
@@ -14,8 +16,8 @@ const MARKED_KEY = "estude:study-coach:quiz-marked:v1";
 interface PendingAnswer { questionId: string; selectedOptionIndexes: number[]; textAnswer?: string; clientEventId: string; clear?: boolean }
 
 const questionTypeLabels: Record<StudyCoachQuizQuestion["type"], string> = {
-  SINGLE_CHOICE: "Lựa chọn một đáp án",
-  MULTIPLE_CHOICE: "Lựa chọn nhiều đáp án",
+  SINGLE_CHOICE: "Chọn một đáp án",
+  MULTIPLE_CHOICE: "Chọn các đáp án đúng",
   TRUE_FALSE: "Đúng hoặc sai",
   FILL_BLANK: "Điền vào chỗ trống",
 };
@@ -64,7 +66,7 @@ export function StudentQuizPage() {
         studyCoachService.getQuizHistory(documentId),
       ]);
       setQuizzes(list.items); setHistory(completed.items);
-    } catch (cause) { setError(messageOf(cause, "Không thể tải Quiz Study Coach.")); }
+    } catch (cause) { setError(messageOf(cause, "Chưa tải được bài luyện. Bạn hãy thử lại.")); }
     finally { setLoading(false); }
   }, [documentId]);
   useEffect(() => { void load(); }, [load]);
@@ -75,7 +77,7 @@ export function StudentQuizPage() {
     try {
       const started = await studyCoachService.startQuiz(quiz.id, createClientEventId("quiz-start"));
       setSelectedQuiz(quiz); applyState(started);
-    } catch (cause) { setError(messageOf(cause, "Không thể bắt đầu quiz.")); }
+    } catch (cause) { setError(messageOf(cause, "Chưa bắt đầu được bài luyện. Bạn hãy thử lại.")); }
     finally { quizSubmittingRef.current = false; setSubmitting(false); }
   }
 
@@ -161,7 +163,7 @@ export function StudentQuizPage() {
       }
       const result = await studyCoachService.submitQuiz(active.attemptId, clientEventId); applyState(result);
     }
-    catch (cause) { setError(messageOf(cause, "Không thể nộp quiz.")); }
+    catch (cause) { setError(messageOf(cause, "Chưa nộp được bài luyện. Bạn hãy thử nộp lại.")); }
     finally { quizSubmittingRef.current = false; setSubmitting(false); }
   }
 
@@ -210,7 +212,7 @@ function QuizHub({ quizzes, history, error, submitting, onSelect, onOpenHistory,
     <section className="rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-5 shadow-card sm:p-6">
       <p className="text-xs font-black uppercase tracking-wider text-brand-600">Làm bài mới</p>
       <h2 className="mt-1 text-xl font-black text-slate-950">Kiểm tra kiến thức của bạn</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-600">Mỗi lượt làm bài sử dụng câu hỏi thuộc đúng tài liệu này và được lưu riêng trong lịch sử.</p>
+
       <div className="mt-5 grid gap-3">
         {quizzes.length ? quizzes.map((quiz) => <Button variant="plain" key={quiz.id} type="button" onClick={() => onSelect(quiz)} className="block w-full rounded-2xl border border-blue-100 bg-white p-5 text-left transition hover:border-brand-400 focus:outline-none focus:ring-4 focus:ring-blue-100"><p className="text-xs font-black uppercase tracking-wider text-brand-600">{quiz.subject.name || "Bài luyện"}</p><h3 className="mt-1 text-lg font-black text-slate-950">{quiz.title}</h3><p className="mt-2 text-sm text-slate-500">{quiz.availableQuestionCount} câu hỏi</p>{quiz.activeAttemptId ? <span className="mt-3 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">Tiếp tục bài đang làm</span> : <span className="mt-3 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Sẵn sàng bắt đầu</span>}</Button>) : <p className="rounded-2xl bg-white p-5 text-sm text-slate-500">Tài liệu này chưa có câu hỏi luyện tập.</p>}
       </div>
@@ -245,7 +247,7 @@ function QuestionPanel({ attempt, question, index, selection, textAnswer, answer
           </Button>;
         })}
       </div>
-      <p className="mt-3 text-xs text-slate-500">Chọn số câu để quay lại câu đã đánh dấu hoặc câu còn bỏ trống.</p>
+      <p className="mt-3 text-xs text-slate-500">Chọn số câu để chuyển nhanh.</p>
     </section>
 
     <article className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-8">
@@ -257,7 +259,7 @@ function QuestionPanel({ attempt, question, index, selection, textAnswer, answer
         </Button>
       </div>
       <h2 className="mt-4 text-xl font-black leading-8 text-slate-950">{question.content}</h2>
-      {question.type === "FILL_BLANK" ? <div className="mt-6"><label htmlFor={`fill-blank-${question.questionId}`} className="text-sm font-black text-slate-700">Câu trả lời của bạn</label><Input id={`fill-blank-${question.questionId}`} type="text" value={textAnswer} disabled={submitting || !!pendingAnswer || !!pendingSubmitId} maxLength={500} autoComplete="off" onChange={(event) => onTextAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && textAnswer.trim()) onSubmitAnswer(); }} placeholder="Nhập từ hoặc cụm từ còn thiếu" className="mt-2 min-h-14 w-full rounded-2xl border border-slate-200 px-4 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" /><p className="mt-2 text-xs text-slate-500">Có thể nhập tiếng Việt có dấu hoặc không dấu; hệ thống cũng bỏ qua khác biệt chữ hoa, chữ thường và khoảng trắng thừa.</p></div> : <div className="mt-6 grid gap-3">
+      {question.type === "FILL_BLANK" ? <div className="mt-6"><label htmlFor={`fill-blank-${question.questionId}`} className="text-sm font-black text-slate-700">Câu trả lời của bạn</label><Input id={`fill-blank-${question.questionId}`} type="text" value={textAnswer} disabled={submitting || !!pendingAnswer || !!pendingSubmitId} maxLength={500} autoComplete="off" onChange={(event) => onTextAnswer(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && textAnswer.trim()) onSubmitAnswer(); }} placeholder="Nhập từ hoặc cụm từ còn thiếu" className="mt-2 min-h-14 w-full rounded-2xl border border-slate-200 px-4 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-blue-100 disabled:bg-slate-50" /><p className="mt-2 text-xs text-slate-500">Chấp nhận có dấu hoặc không dấu, không phân biệt hoa thường.</p></div> : <div className="mt-6 grid gap-3">
         {question.options.map((option, optionIndex) => {
           const checked = selection.includes(optionIndex);
           return <Button variant="plain" key={option.id} type="button" disabled={submitting || !!pendingAnswer || !!pendingSubmitId} aria-pressed={checked} onClick={() => onToggle(question, optionIndex)} className={`min-h-14 rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-4 focus:ring-blue-100 ${checked ? "border-brand-500 bg-blue-50 ring-1 ring-brand-200" : "border-slate-200 hover:bg-slate-50"}`}><span className="mr-3 font-black text-brand-700">{option.label}</span>{option.text}</Button>;
@@ -277,11 +279,11 @@ function QuestionPanel({ attempt, question, index, selection, textAnswer, answer
   </>;
 }
 function ResultPanel({ result, onBack, onRestart }: { result: StudyCoachQuizResult; onBack: () => void; onRestart: () => void }) {
-  return <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-8"><div className="text-center"><CheckCircle2 className="mx-auto size-12 text-emerald-600" /><h2 className="mt-3 text-2xl font-black text-slate-950">Hoàn thành bài luyện</h2><p className="mt-3 text-4xl font-black text-brand-700">{result.correctCount}/{result.totalQuestions}</p><p className="mt-1 text-lg font-bold text-slate-600">{result.percentage}%</p></div><div className="mt-6 grid grid-cols-3 gap-3 text-center"><Metric label="Đúng" value={result.correctCount} /><Metric label="Sai" value={result.incorrectCount} /><Metric label="Bỏ trống" value={result.unansweredCount} /></div><div className="mt-6 space-y-2">{result.questions.map((question) => <ResultQuestion key={question.questionId} question={question} />)}</div><div className="mt-6 flex flex-wrap gap-3"><Button variant="outline" onClick={onBack}><ArrowLeft className="size-4" /> Trang bài luyện</Button><Button onClick={onRestart}><RotateCcw className="size-4" /> Làm lượt mới</Button></div></section>;
+  return <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-8"><div className="text-center"><CheckCircle2 className="mx-auto size-12 text-emerald-600" /><h2 className="mt-3 text-2xl font-black text-slate-950">Hoàn thành bài luyện</h2><p className="mt-3 text-4xl font-black text-brand-700">{result.correctCount}/{result.totalQuestions}</p><p className="mt-1 text-lg font-bold text-slate-600">{result.percentage}%</p></div><div className="mt-6 grid grid-cols-3 gap-3 text-center"><Metric label="Đúng" value={result.correctCount} /><Metric label="Chưa đúng" value={result.incorrectCount} /><Metric label="Bỏ trống" value={result.unansweredCount} /></div><div className="mt-6 space-y-2">{result.questions.map((question) => <ResultQuestion key={question.questionId} question={question} />)}</div><div className="mt-6 flex flex-wrap gap-3"><Button variant="outline" onClick={onBack}><ArrowLeft className="size-4" /> Trang bài luyện</Button><Button onClick={onRestart}><RotateCcw className="size-4" /> Làm lượt mới</Button></div></section>;
 }
 function ResultQuestion({ question }: { question: StudyCoachQuizResult["questions"][number] }) {
   const unanswered = question.selectedOptionIndexes.length === 0 && !question.textAnswer;
-  const label = unanswered ? "Chưa trả lời" : question.isCorrect ? "Trả lời đúng" : "Trả lời sai";
+  const label = unanswered ? "Chưa trả lời" : question.isCorrect ? "Trả lời đúng" : "Chưa đúng";
   return <article className="rounded-2xl bg-slate-50 p-4">
     <p className={`text-xs font-black ${question.isCorrect ? "text-emerald-700" : unanswered ? "text-slate-500" : "text-rose-700"}`}>Câu {question.order} · {label}</p>
     <p className="mt-2 font-semibold text-slate-800">{question.content}</p>
@@ -289,12 +291,12 @@ function ResultQuestion({ question }: { question: StudyCoachQuizResult["question
       const selected = question.selectedOptionIndexes.includes(index);
       const correct = question.correctOptionIndexes?.includes(index) ?? question.correctAnswers.includes(option.text);
       return <p key={option.id} className={`rounded-xl border p-3 text-sm ${correct ? "border-emerald-300 bg-emerald-50 text-emerald-800" : selected ? "border-rose-300 bg-rose-50 text-rose-800" : "border-slate-200"}`}>
-        <strong>{option.label}.</strong> {option.text}{selected ? " · Bạn chọn" : ""}{correct ? " · Đáp án đúng" : selected ? " · Sai" : ""}
+        <strong>{option.label}.</strong> {option.text}{selected ? " · Bạn chọn" : ""}{correct ? " · Đáp án đúng" : selected ? " · Chưa đúng" : ""}
       </p>;
     })}</div>}
     <p className="mt-3 text-sm text-emerald-700">Đáp án đúng: <strong>{question.correctAnswers.join(" / ")}</strong></p>
     {!question.isCorrect && question.answerFeedback ? <p className="mt-3 text-sm font-semibold text-rose-700">{question.answerFeedback}</p> : null}
-    {question.explanation ? <div className="mt-3 rounded-xl bg-white p-3 text-sm leading-6"><strong>{question.isCorrect ? "Giải thích" : "Giải thích đáp án và lỗi sai"}:</strong> {question.explanation}</div> : null}
+    {question.explanation ? <div className="mt-3 rounded-xl bg-white p-3 text-sm leading-6"><strong>{question.isCorrect ? "Giải thích" : "Cùng xem lại đáp án"}:</strong> {question.explanation}</div> : null}
     {question.sourceReferences?.map((source, i) => <p key={i} className="mt-2 text-xs text-slate-500">Trang {source.pageNumber}: “{source.excerpt}”</p>)}
   </article>;
 }
@@ -331,4 +333,4 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 }
 function createClientEventId(scope: string) { return `${scope}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`; }
-function messageOf(cause: unknown, fallback: string) { return cause instanceof Error ? cause.message : fallback; }
+function messageOf(cause: unknown, fallback: string) { return studentError(cause, fallback); }

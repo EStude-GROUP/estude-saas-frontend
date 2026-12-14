@@ -1,5 +1,7 @@
 "use client";
 
+import { studentError } from "@/lib/study-coach-view";
+
 import { PracticeThptInput } from "@/components/assessment/practice-thpt-input";
 import { isThptPracticeType, storedPracticeAnswer } from "@/lib/practice-answers";
 import {
@@ -47,9 +49,7 @@ export function StudentPracticeAttemptResultPage() {
       .catch((cause) => {
         if (active) {
           setError(
-            cause instanceof Error
-              ? cause.message
-              : "Không thể tải chi tiết bài làm",
+            studentError(cause, "Chưa tải được bài làm. Bạn hãy thử lại."),
           );
         }
       })

@@ -181,7 +181,8 @@ test("keeps the card on network failure and retries with the same clientEventId"
     ui.button("1 · Học lại").props.onClick();
     await flush();
   });
-  assert.match(ui.text(), /Mất kết nối/);
+  assert.match(ui.text(), /Chưa lưu được kết quả ôn tập/);
+  assert.doesNotMatch(ui.text(), /Mất kết nối/);
   assert.match(ui.text(), /Question one/);
   await act(async () => {
     ui.button("Thử gửi lại").props.onClick();
@@ -201,12 +202,12 @@ test("shows a retryable loading error and the empty queue state", async (t) => {
       return queue([]);
     },
   });
-  assert.match(ui.text(), /Không tải được/);
+  assert.match(ui.text(), /Chưa tải được thẻ ghi nhớ/);
   await act(async () => {
     ui.button("Thử lại").props.onClick();
     await flush();
   });
-  assert.match(ui.text(), /Chưa có flashcard cần học/);
+  assert.match(ui.text(), /Chưa có thẻ ghi nhớ cần ôn/);
   assert.match(ui.text(), /Tải tài liệu/);
 });
 
@@ -267,7 +268,7 @@ test("repeats forgotten cards with a bound and skips easy cards for the remainde
   await rate("1 · Học lại");
   assert.match(ui.text(), /Question one/);
   await rate("1 · Học lại");
-  assert.match(ui.text(), /Hoàn thành phiên học/);
+  assert.match(ui.text(), /Bạn đã ôn xong lượt này/);
   assert.deepEqual(ui.calls.map((item) => item.cardId), ["one", "two", "one", "one"]);
   assert.equal(ui.completions.length, 1);
   assert.equal(ui.completions[0].reviewedCardCount, 2);

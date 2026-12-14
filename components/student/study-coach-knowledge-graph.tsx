@@ -50,7 +50,7 @@ export function KnowledgeGraphCanvas({ graph, index, selectedId, focusId, master
     });
   }
   return <section aria-label="Bản đồ kiến thức tương tác" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3"><p className="text-xs text-slate-500">Kéo nền để di chuyển · dùng nút để phóng to</p><div className="flex flex-wrap gap-1" role="group" aria-label="Điều khiển bản đồ">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3"><p className="text-xs text-slate-500">Kéo để di chuyển</p><div className="flex flex-wrap gap-1" role="group" aria-label="Điều khiển bản đồ">
       <Button variant="outline" className="min-h-11 min-w-11 !px-2" aria-label="Thu nhỏ bản đồ" onClick={() => zoomBy(1 / 1.25)}><Minus className="size-4" /></Button>
       <Button variant="outline" className="min-h-11 min-w-11 !px-2" aria-label="Phóng to bản đồ" onClick={() => zoomBy(1.25)}><Plus className="size-4" /></Button>
       <Button variant="outline" className="min-h-11 min-w-11 !px-2" aria-label="Căn vừa bản đồ" onClick={() => setView(fit())}><Expand className="size-4" /></Button>
@@ -88,9 +88,9 @@ export function KnowledgeGraphCanvas({ graph, index, selectedId, focusId, master
           const tone = showMastery && progress ? mapMasteryTones[progress.state] : "border-slate-300 bg-white";
           return <foreignObject key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}>
             <Button variant="plain" data-testid="knowledge-graph-node" aria-pressed={selected} onClick={() => onSelect(node)} onFocus={(event) => { if (!pointerFocus.current && event.currentTarget.matches(":focus-visible")) centerNode(node); }} title={node.title}
-              aria-label={`${node.kind === "document" ? "Tài liệu" : node.kind === "topic" ? "Mở chủ đề" : "Xem khái niệm"}: ${node.title}${entry && showMastery ? ` · ${progress ? progressLabels[progress.state] : "Chưa có dữ liệu đánh giá"}` : ""}`}
+              aria-label={`${node.kind === "document" ? "Tài liệu" : node.kind === "topic" ? "Mở chủ đề" : "Xem nội dung kiến thức"}: ${node.title}${entry && showMastery ? ` · ${progress ? progressLabels[progress.state] : "Chưa có dữ liệu đánh giá"}` : ""}`}
               className={`flex h-full w-full flex-col justify-center gap-2 rounded-2xl border-2 p-3 text-left outline-none focus-visible:ring-4 focus-visible:ring-blue-300 ${node.kind !== "concept" ? "border-brand-300 bg-blue-50" : tone} ${selected ? "!border-brand-600 ring-4 ring-blue-200" : related.has(node.id) ? "ring-2 ring-blue-200" : ""} ${node.context ? "border-dashed" : ""}`}>
-              <span className="text-[11px] font-bold text-slate-500">{node.kind === "document" ? "Tài liệu" : node.kind === "topic" ? "Chủ đề · bấm để khám phá" : node.context ? "Kiến thức liên quan · ngoài kết quả" : "Khái niệm"}</span>
+              <span className="text-[11px] font-bold text-slate-500">{node.kind === "document" ? "Tài liệu" : node.kind === "topic" ? "Chủ đề · bấm để khám phá" : node.context ? "Kiến thức liên quan · ngoài kết quả" : "Nội dung kiến thức"}</span>
               <span className="line-clamp-3 break-words text-base font-bold leading-5 text-slate-950 [overflow-wrap:anywhere]"><SearchMark text={node.title} query={query} /></span>
               {entry ? <span className="flex flex-wrap items-center gap-1 text-[10px] text-slate-600">{entry.concept.importance === "CORE" ? <><Star aria-hidden className="size-3" /> Trọng tâm · </> : "Bổ trợ · "}{showMastery ? progress ? progressLabels[progress.state] : "Chưa có đánh giá" : "Nội dung kiến thức"}</span> : null}
             </Button>
@@ -98,7 +98,7 @@ export function KnowledgeGraphCanvas({ graph, index, selectedId, focusId, master
         })}
       </g>
     </svg>
-    <p className="border-t border-slate-100 p-3 text-xs leading-5 text-slate-500">Nét đứt: cấu trúc tài liệu. Nét liền: quan hệ kiến thức, mũi tên theo hướng quan hệ. Vị trí trên bản đồ không phải thứ tự học. Node viền đứt giữ ngữ cảnh ngoài kết quả lọc.</p>
+    <details className="border-t border-slate-100 p-3 text-xs leading-5 text-slate-500"><summary className="cursor-pointer font-bold">Chú giải bản đồ</summary><p className="mt-2">Nét đứt: cấu trúc. Nét liền và mũi tên: quan hệ kiến thức. Viền đứt: nội dung kiến thức liên quan ngoài bộ lọc. Vị trí các ô không phải thứ tự học.</p></details>
   </section>;
 }
 

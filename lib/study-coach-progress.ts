@@ -1,4 +1,5 @@
 import type { ConceptMasteryState, ConceptMasteryView, LearningInsight, StudyCoachCapabilities, StudyCoachMaterial, StudyCoachMaterialPage, StudyCoachQuizHistoryItem } from "@/types/study-coach";
+import { studentInsightText } from "@/lib/study-coach-copy";
 import { actionHref, actionLabels } from "@/lib/study-coach-view";
 
 export const masteryStates: ConceptMasteryState[] = ["STRONG", "PROFICIENT", "DEVELOPING", "NEEDS_SUPPORT", "NEW"];
@@ -28,13 +29,13 @@ export function learningSummary(items: ConceptMasteryView[]): string {
   const intro = `Bạn đã luyện tập ${s.practiced}/${s.total} nội dung và nắm vững ${s.mastered} nội dung.`;
   if (s.support) return `${intro} Hãy ưu tiên củng cố ${s.support} nội dung cần ôn lại.`;
   if (s.evaluated < s.total) return `${intro} Tiếp tục luyện tập để có thêm thông tin đánh giá các nội dung còn lại.`;
-  return `${intro} Bạn có thể ôn tập duy trì và tiếp tục nội dung phù hợp.`;
+  return `${intro} Hãy ôn lại để nhớ lâu hơn hoặc chọn nội dung tiếp theo.`;
 }
 export function conceptAdvice(item: ConceptMasteryView) {
-  if (item.state === "NEW") return "Luyện tập thêm để có đủ thông tin đánh giá.";
-  if (item.state === "NEEDS_SUPPORT") return "Củng cố kiến thức nền trước khi luyện tập nâng cao.";
-  if (item.state === "STRONG") return "Ôn tập duy trì hoặc thử nội dung khác.";
-  return `Tiếp tục luyện tập ở mức ${item.targetDifficulty === "HARD" ? "nâng cao" : item.targetDifficulty === "MEDIUM" ? "vừa" : "cơ bản"} do hệ thống lựa chọn.`;
+  if (item.state === "NEW") return "Hãy luyện tập thêm để biết bạn đã hiểu bài đến đâu.";
+  if (item.state === "NEEDS_SUPPORT") return "Bạn nên xem lại kiến thức cơ bản rồi luyện tập thêm.";
+  if (item.state === "STRONG") return "Bạn đang hiểu rất tốt. Hãy ôn lại để nhớ lâu hơn.";
+  return `Hãy luyện tập thêm với câu hỏi ${item.targetDifficulty === "HARD" ? "nâng cao" : item.targetDifficulty === "MEDIUM" ? "vừa sức" : "cơ bản"} để nắm bài chắc hơn.`;
 }
 export function sortConcepts(items: ConceptMasteryView[]) {
   const priority: Record<ConceptMasteryState, number> = { NEEDS_SUPPORT: 0, NEW: 1, DEVELOPING: 2, PROFICIENT: 3, STRONG: 4 };
@@ -64,7 +65,7 @@ export function nextLearningActions(materials: Array<Pick<StudyCoachMaterial, "i
     for (const action of [...insight.nextActions].sort((a, b) => a.priority - b.priority)) {
       if (!ready.has(action.documentId) || !allowed(action.actionType)) continue;
       if (actions.some((item) => item.documentId === action.documentId)) continue;
-      actions.push({ id: action.conceptId, documentId: action.documentId, title: ready.get(action.documentId)!.title, reason: `${action.conceptName}: ${action.reason}`, label: actionLabels[action.actionType], href: actionHref(action.actionType, action.documentId), source: "recommendation" });
+      actions.push({ id: action.conceptId, documentId: action.documentId, title: ready.get(action.documentId)!.title, reason: `${action.conceptName}: ${studentInsightText(action.reason)}`, label: actionLabels[action.actionType], href: actionHref(action.actionType, action.documentId), source: "recommendation" });
       if (actions.length === 3) return actions;
     }
   }
@@ -79,7 +80,7 @@ export function nextLearningActions(materials: Array<Pick<StudyCoachMaterial, "i
     const path = `/student/study-coach/materials/${encodeURIComponent(material.id)}`;
     const href = caps.quiz.enabled ? `${path}/quiz` : caps.flashcards.enabled ? `${path}/flashcards` : caps.knowledgeMap.enabled ? `${path}/knowledge-map` : null;
     if (!href) continue;
-    const reason = summary?.support ? `${summary.support} nội dung cần ôn lại. Củng cố kiến thức nền với bài luyện tiếp theo.` : summary && !summary.practiced ? "Bắt đầu bài luyện để có kết quả đầu tiên." : "Tiếp tục học với tài liệu này; độ khó được hệ thống lựa chọn khi bắt đầu luyện tập.";
+    const reason = summary?.support ? `${summary.support} nội dung cần ôn lại. Hãy xem lại rồi làm thêm bài luyện.` : summary && !summary.practiced ? "Bắt đầu bài luyện để có kết quả đầu tiên." : "Tiếp tục luyện tập với câu hỏi phù hợp với bạn.";
     actions.push({ id: material.id, documentId: material.id, title: material.title, reason, label: caps.quiz.enabled ? "Luyện tập ngay" : caps.flashcards.enabled ? "Ôn thẻ ghi nhớ" : "Khám phá kiến thức", href, source: "shortcut" });
     if (actions.length === 3) break;
   }

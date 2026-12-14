@@ -95,7 +95,7 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-black text-slate-950"><MessageCircleQuestion className="size-5 text-brand-600" /> Hỏi đáp về tài liệu</h2>
-          <p className="mt-1 text-sm text-slate-500">Câu trả lời chỉ dựa trên tài liệu này và luôn kèm đoạn trích để bạn tự kiểm tra.</p>
+          <p className="mt-1 text-sm text-slate-500">Hỏi về tài liệu và xem nguồn trích để kiểm tra câu trả lời.</p>
         </div>
         {limits ? <p role="status" className={`rounded-full px-3 py-1 text-xs font-bold ${exhausted ? "bg-amber-50 text-amber-700" : "bg-blue-50 text-brand-700"}`}>{limitSummary(limits)}</p> : null}
       </div>
@@ -115,11 +115,11 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
               </li>)}</ul>
             </div>}
         </li>)}
-        {!loading && !messages.length ? <li className="text-sm text-slate-500">Chưa có câu hỏi nào. Hãy hỏi về một khái niệm, định nghĩa hay ví dụ trong tài liệu.</li> : null}
+        {!loading && !messages.length ? <li className="text-sm text-slate-500">Chưa có câu hỏi nào. Bạn có thể hỏi về kiến thức hoặc ví dụ trong tài liệu.</li> : null}
       </ol>
 
       {asking ? <p role="status" className="mt-4 flex items-center gap-2 text-sm text-slate-600"><LoaderCircle className="size-4 animate-spin" /> Đang tìm câu trả lời trong tài liệu…</p> : null}
-      {queueNotice ? <p role="status" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{queueNotice} Trang sẽ tự thử lại, bạn không cần bấm thêm và không bị tính thêm lượt hỏi.</p> : null}
+      {queueNotice ? <p role="status" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{queueNotice} Bạn không cần gửi lại câu hỏi và không bị tính thêm lượt hỏi.</p> : null}
       {error ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{error}</p> : null}
 
       <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>

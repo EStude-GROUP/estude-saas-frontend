@@ -86,7 +86,7 @@ test("material library cancels an active AI job and offers processing again", as
   await act(async () => { confirmInDialog(ui, "Hủy xử lý").props.onClick(); await flush(); await flush(); });
 
   assert.deepEqual(calls, ["material-PROCESSING"]);
-  assert.ok(ui.button("Xử lý"));
+  assert.ok(ui.button("Chuẩn bị nội dung"));
 });
 
 test("material library deletes a failed material but never offers delete for ready content", async (t) => {
@@ -142,12 +142,12 @@ test("knowledge map renders an accessible accordion and a natural Vietnamese rel
   const api = { getCapabilities: async () => capabilities(), getKnowledgeMap: async () => ({ materialId: "material-ready", materialTitle: "cells.pdf", mapId: "map", title: "Tế bào", summary: "Cấu trúc", version: 1, status: "COMPLETED", updatedAt: "2026-01-01", topics: [{ id: "topic", stableKey: "topic", parentTopicId: null, title: "Cấu trúc tế bào", summary: "Tóm tắt", order: 1, concepts: [{ id: "a", stableKey: "a", title: "Màng", definition: "Bao bọc tế bào", importance: "CORE" }, { id: "b", stableKey: "b", title: "Vận chuyển", definition: "Trao đổi chất", importance: "SUPPORTING" }] }], relations: [{ id: "r", fromConceptId: "a", toConceptId: "b", type: "PREREQUISITE" }] }) };
   const ui = await renderComponent(t, "components/student/study-coach-knowledge-map-page.tsx", "StudyCoachKnowledgeMapPage", api);
   assert.match(ui.text(), /Màng/);
-  await act(async () => { ui.renderer.root.findAllByType("button").find((b) => b.props["aria-label"] === "Xem khái niệm: Màng").props.onClick(); await flush(); });
+  await act(async () => { ui.renderer.root.findAllByType("button").find((b) => b.props["aria-label"] === "Xem nội dung kiến thức: Màng").props.onClick(); await flush(); });
   assert.doesNotMatch(ui.text(), /PREREQUISITE/); assert.match(ui.text(), /là kiến thức nền cho/);
   assert.ok(ui.button("Xem Vận chuyển"));
   const visibleText = (node) => typeof node === "string" ? node : Array.isArray(node) ? node.map(visibleText).join("") : node?.children?.map(visibleText).join("") ?? "";
   assert.doesNotMatch(visibleText(ui.renderer.toJSON()), /CORE|SUPPORTING/); assert.match(ui.text(), /Kiến thức trọng tâm/);
-  await act(async () => { ui.renderer.root.findAllByType("button").find((b) => b.props["aria-label"] === "Đóng chi tiết khái niệm").props.onClick(); await flush(); });
+  await act(async () => { ui.renderer.root.findAllByType("button").find((b) => b.props["aria-label"] === "Đóng chi tiết nội dung kiến thức").props.onClick(); await flush(); });
   const topic = ui.renderer.root.findAllByType("button").find((b) => b.props["aria-controls"] === "knowledge-topic-topic"); assert.equal(topic.props["aria-expanded"], true);
   await act(async () => { topic.props.onClick(); await flush(); });
   assert.doesNotMatch(ui.text(), /Bao bọc tế bào/);
@@ -166,10 +166,10 @@ test("knowledge map accepts a successful empty map", async (t) => {
 test("capability contract prevents disabled material and knowledge-map requests", async (t) => {
   let materialReads = 0;
   const detail = await renderComponent(t, "components/student/study-coach-material-detail-page.tsx", "StudyCoachMaterialDetailPage", { getCapabilities: async () => capabilities({ materials: false }), getMaterial: async () => { materialReads += 1; } });
-  assert.equal(materialReads, 0); assert.match(detail.text(), /không khả dụng/);
+  assert.equal(materialReads, 0); assert.match(detail.text(), /chưa thể mở tài liệu/);
   let mapReads = 0;
   const map = await renderComponent(t, "components/student/study-coach-knowledge-map-page.tsx", "StudyCoachKnowledgeMapPage", { getCapabilities: async () => capabilities({ knowledgeMap: false }), getKnowledgeMap: async () => { mapReads += 1; } });
-  assert.equal(mapReads, 0); assert.match(map.text(), /tạm thời không khả dụng/);
+  assert.equal(mapReads, 0); assert.match(map.text(), /quay lại sau để xem bản đồ/);
 });
 
 test("upload validates PDF then executes authorize, upload, confirm, process and refetch", async (t) => {
@@ -181,7 +181,7 @@ test("upload validates PDF then executes authorize, upload, confirm, process and
   await act(async () => { input.props.onChange({ target: { files: [{ name: "notes.docx", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 100 }] } }); });
   assert.match(ui.text(), /chỉ hỗ trợ tệp PDF/);
   await act(async () => { input.props.onChange({ target: { files: [{ name: "cells.pdf", type: "application/pdf", size: 1024 }] } }); ui.renderer.root.findAllByType("select")[0].props.onChange({ target: { value: "subject" } }); await flush(); });
-  await act(async () => { ui.button("Tải lên và xử lý").props.onClick(); await flush(); await flush(); });
+  await act(async () => { ui.button("Tải lên để học").props.onClick(); await flush(); await flush(); });
   assert.deepEqual(calls, ["authorize", "upload", "confirm", "process"]);
 });
 
@@ -191,7 +191,7 @@ for (const [name, failingMethod] of [["upload failure", "uploadAuthorizedFile"],
   const ui = await renderComponent(t, "components/student/study-coach-material-library.tsx", "StudyCoachMaterialLibrary", api, { props: { capabilities: capabilities() } });
   await act(async () => { ui.button("Tải tài liệu").props.onClick(); await flush(); });
   await act(async () => { ui.renderer.root.findAllByType("input").find((input) => input.props.type === "file").props.onChange({ target: { files: [{ name: "cells.pdf", type: "application/pdf", size: 1024 }] } }); ui.renderer.root.findAllByType("select")[0].props.onChange({ target: { value: "subject" } }); await flush(); });
-  await act(async () => { ui.button("Tải lên và xử lý").props.onClick(); await flush(); await flush(); });
+  await act(async () => { ui.button("Tải lên để học").props.onClick(); await flush(); await flush(); });
   assert.match(ui.text(), /Không thể hoàn tất tải tài liệu/);
 });
 
@@ -257,7 +257,7 @@ test("PDF filename with missing browser MIME still follows authorize upload conf
   const ui = await renderComponent(t, "components/student/study-coach-material-library.tsx", "StudyCoachMaterialLibrary", api, { props: { capabilities: capabilities() } });
   await act(async () => { ui.button("Tải tài liệu").props.onClick(); await flush(); });
   await act(async () => { ui.renderer.root.findAllByType("input").find((input) => input.props.type === "file").props.onChange({ target: { files: [{ name: "notes.pdf", type: "", size: 100 }] } }); ui.renderer.root.findAllByType("select")[0].props.onChange({ target: { value: "subject" } }); await flush(); });
-  await act(async () => { ui.button("Tải lên và xử lý").props.onClick(); await flush(); });
+  await act(async () => { ui.button("Tải lên để học").props.onClick(); await flush(); });
   assert.deepEqual(calls, ["application/pdf", "upload", "confirm", "process"]);
 });
 
@@ -270,7 +270,7 @@ test("additional practice coalesces double clicks and restores a completed gener
     generatePractice: async (...args) => { calls.push(args); return pending.promise; },
   };
   const ui = await renderComponent(t, "components/student/study-coach-practice-generation.tsx", "StudyCoachPracticeGeneration", api, { props: { materialId: "material-ready", enabled: true } });
-  await act(async () => { const button = ui.button("Tạo thêm flashcard"); button.props.onClick(); button.props.onClick(); await flush(); });
+  await act(async () => { const button = ui.button("Tạo thêm thẻ ghi nhớ"); button.props.onClick(); button.props.onClick(); await flush(); });
   assert.deepEqual(calls, [["material-ready", "FLASHCARDS"]]);
   await act(async () => { current = { jobId: "new-job", status: "PENDING" }; pending.resolve(current); await flush(); });
   assert.equal(ui.button("Tạo thêm câu hỏi").props.disabled, true);
