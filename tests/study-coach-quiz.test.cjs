@@ -263,3 +263,23 @@ test("saves unconfirmed drafts before final grading and displays selected and co
   assert.match(ui.text(), /Đáp án đúng/);
   assert.match(ui.text(), /The source explains/);
 });
+
+test("reviews saved results with clean explanations without changing scores or calling generation", async (t) => {
+  const saved = { ...result, questions: result.questions.map((question) => ({
+    ...question, explanation: "Thông tin được nêu trong tài liệu (Chunk 42).",
+    answerFeedback: "Bạn đã chọn phương án không đúng: A. Bạn chưa chọn phương án đúng: B.",
+    sourceReferences: [{ pageNumber: 15, section: null, excerpt: "Trích dẫn nguyên văn từ tài liệu.", chunkIndex: 42 }],
+  })) };
+  const before = JSON.stringify(saved);
+  const ui = await setup(t, { history: () => ({ items: [historyItem], total: 1 }), result: () => saved });
+  await act(async () => { ui.button("Xem kết quả").props.onClick(); await flush(); });
+  assert.match(ui.text(), /66.67/);
+  assert.match(ui.text(), /Thông tin được nêu trong tài liệu\./);
+  assert.match(ui.text(), /Nguồn kiến thức/);
+  assert.match(ui.text(), /Trang 15/);
+  assert.doesNotMatch(ui.text(), /Chunk|chunkIndex|phương án không đúng|Bạn chưa chọn phương án đúng/);
+  assert.equal(JSON.stringify(saved), before);
+  assert.deepEqual(ui.calls.start, []);
+  assert.deepEqual(ui.calls.answer, []);
+  assert.deepEqual(ui.calls.submit, []);
+});

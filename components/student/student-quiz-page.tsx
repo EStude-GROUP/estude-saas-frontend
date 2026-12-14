@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { studyCoachService } from "@/lib/study-coach-api";
 import type { StudyCoachQuizAnswer, StudyCoachQuizAttempt, StudyCoachQuizExport, StudyCoachQuizHistoryItem, StudyCoachQuizQuestion, StudyCoachQuizResult, StudyCoachQuizState, StudyCoachQuizSummary } from "@/types/study-coach";
 import { Input } from "@/components/ui/form-control";
+import { StudyCoachQuizResultQuestion } from "@/components/student/study-coach-quiz-result-question";
 
 
 const MARKED_KEY = "estude:study-coach:quiz-marked:v1";
@@ -279,28 +280,8 @@ function QuestionPanel({ attempt, question, index, selection, textAnswer, answer
   </>;
 }
 function ResultPanel({ result, onBack, onRestart }: { result: StudyCoachQuizResult; onBack: () => void; onRestart: () => void }) {
-  return <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-8"><div className="text-center"><CheckCircle2 className="mx-auto size-12 text-emerald-600" /><h2 className="mt-3 text-2xl font-black text-slate-950">Hoàn thành bài luyện</h2><p className="mt-3 text-4xl font-black text-brand-700">{result.correctCount}/{result.totalQuestions}</p><p className="mt-1 text-lg font-bold text-slate-600">{result.percentage}%</p></div><div className="mt-6 grid grid-cols-3 gap-3 text-center"><Metric label="Đúng" value={result.correctCount} /><Metric label="Chưa đúng" value={result.incorrectCount} /><Metric label="Bỏ trống" value={result.unansweredCount} /></div><div className="mt-6 space-y-2">{result.questions.map((question) => <ResultQuestion key={question.questionId} question={question} />)}</div><div className="mt-6 flex flex-wrap gap-3"><Button variant="outline" onClick={onBack}><ArrowLeft className="size-4" /> Trang bài luyện</Button><Button onClick={onRestart}><RotateCcw className="size-4" /> Làm lượt mới</Button></div></section>;
+  return <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-card sm:p-8"><div className="text-center"><CheckCircle2 className="mx-auto size-12 text-emerald-600" /><h2 className="mt-3 text-2xl font-black text-slate-950">Hoàn thành bài luyện</h2><p className="mt-3 text-4xl font-black text-brand-700">{result.correctCount}/{result.totalQuestions}</p><p className="mt-1 text-lg font-bold text-slate-600">{result.percentage}%</p></div><div className="mt-6 grid grid-cols-3 gap-3 text-center"><Metric label="Đúng" value={result.correctCount} /><Metric label="Chưa đúng" value={result.incorrectCount} /><Metric label="Bỏ trống" value={result.unansweredCount} /></div><div className="mt-6 space-y-4">{result.questions.map((question) => <StudyCoachQuizResultQuestion key={question.questionId} question={question} />)}</div><div className="mt-6 flex flex-wrap gap-3"><Button variant="outline" onClick={onBack}><ArrowLeft className="size-4" /> Trang bài luyện</Button><Button onClick={onRestart}><RotateCcw className="size-4" /> Làm lượt mới</Button></div></section>;
 }
-function ResultQuestion({ question }: { question: StudyCoachQuizResult["questions"][number] }) {
-  const unanswered = question.selectedOptionIndexes.length === 0 && !question.textAnswer;
-  const label = unanswered ? "Chưa trả lời" : question.isCorrect ? "Trả lời đúng" : "Chưa đúng";
-  return <article className="rounded-2xl bg-slate-50 p-4">
-    <p className={`text-xs font-black ${question.isCorrect ? "text-emerald-700" : unanswered ? "text-slate-500" : "text-rose-700"}`}>Câu {question.order} · {label}</p>
-    <p className="mt-2 font-semibold text-slate-800">{question.content}</p>
-    {question.type === "FILL_BLANK" ? <p className="mt-2 text-sm">Bạn trả lời: <strong>{question.textAnswer || "Chưa trả lời"}</strong></p> : <div className="mt-3 space-y-2">{question.options.map((option, index) => {
-      const selected = question.selectedOptionIndexes.includes(index);
-      const correct = question.correctOptionIndexes?.includes(index) ?? question.correctAnswers.includes(option.text);
-      return <p key={option.id} className={`rounded-xl border p-3 text-sm ${correct ? "border-emerald-300 bg-emerald-50 text-emerald-800" : selected ? "border-rose-300 bg-rose-50 text-rose-800" : "border-slate-200"}`}>
-        <strong>{option.label}.</strong> {option.text}{selected ? " · Bạn chọn" : ""}{correct ? " · Đáp án đúng" : selected ? " · Chưa đúng" : ""}
-      </p>;
-    })}</div>}
-    <p className="mt-3 text-sm text-emerald-700">Đáp án đúng: <strong>{question.correctAnswers.join(" / ")}</strong></p>
-    {!question.isCorrect && question.answerFeedback ? <p className="mt-3 text-sm font-semibold text-rose-700">{question.answerFeedback}</p> : null}
-    {question.explanation ? <div className="mt-3 rounded-xl bg-white p-3 text-sm leading-6"><strong>{question.isCorrect ? "Giải thích" : "Cùng xem lại đáp án"}:</strong> {question.explanation}</div> : null}
-    {question.sourceReferences?.map((source, i) => <p key={i} className="mt-2 text-xs text-slate-500">Trang {source.pageNumber}: “{source.excerpt}”</p>)}
-  </article>;
-}
-
 function LoadingPanel() { return <div className="mt-5 grid min-h-72 place-items-center rounded-2xl border border-slate-200 bg-white"><LoaderCircle className="size-8 animate-spin text-brand-600" /></div>; }
 function ErrorBox({ message }: { message: string }) { return <p role="alert" className="mt-4 rounded-2xl bg-rose-50 p-4 text-sm font-semibold text-rose-700">{message}</p>; }
 function Metric({ label, value }: { label: string; value: number }) { return <div className="rounded-2xl bg-slate-50 p-3"><p className="text-xl font-black text-slate-950">{value}</p><p className="text-xs font-bold text-slate-500">{label}</p></div>; }

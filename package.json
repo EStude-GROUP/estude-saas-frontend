@@ -35,7 +35,7 @@
     "test:assessment-report": "node --test tests/exam-class-report.test.cjs tests/exam-results-overview.test.cjs tests/exam-submissions-panel.test.cjs tests/exam-analysis-page.test.cjs tests/subject-support.test.cjs tests/parent-learning-alerts.test.cjs",
     "test:study-evidence": "node --test tests/study-evidence.test.cjs tests/study-evidence-api.test.cjs tests/study-evidence-panels.test.cjs",
     "test:learning-interventions": "node --test tests/learning-interventions.test.cjs tests/learning-support-group.test.cjs tests/learning-support-inbox.test.cjs",
-    "test:study-coach": "node --test tests/study-coach-flashcards.test.cjs tests/study-coach-quiz.test.cjs tests/study-coach-ui.test.cjs tests/study-coach-materials.test.cjs tests/study-coach-progress.test.cjs tests/study-coach-knowledge.test.cjs tests/study-coach-copy.test.cjs",
+    "test:study-coach": "node --test tests/study-coach-flashcards.test.cjs tests/study-coach-quiz.test.cjs tests/study-coach-quiz-result.test.cjs tests/study-coach-ui.test.cjs tests/study-coach-materials.test.cjs tests/study-coach-progress.test.cjs tests/study-coach-knowledge.test.cjs tests/study-coach-copy.test.cjs",
     "test:internal-results": "node --test tests/internal-results.test.cjs",
     "test": "node --test --test-concurrency=2 tests/*.test.cjs"
   },
