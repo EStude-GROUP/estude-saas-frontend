@@ -210,3 +210,13 @@ test('the topic switch survives a failed question', async (t) => {
   await submit(r);
   assert.deepEqual(calls.ask.map((c) => c.newConversation), [true, true], 'the retry must still start a new topic');
 });
+
+test('a concept draft is editable, length limited, and never auto-submitted', async (t) => {
+  const calls = stub(history([], 0), () => { throw new Error('must not auto-send'); });
+  const r = await mount(t, { kind: 'own', initialQuestion: 'Giải thích kiến thức này '.repeat(100) });
+  assert.equal([...field(r).props.value].length, 1000);
+  assert.match(field(r).props.value, /^Giải thích/);
+  assert.equal(calls.ask.length, 0);
+  await write(r, 'Câu hỏi học sinh sửa lại');
+  assert.equal(field(r).props.value, 'Câu hỏi học sinh sửa lại');
+});

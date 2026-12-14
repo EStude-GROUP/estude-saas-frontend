@@ -22,10 +22,11 @@ import type { DocumentQaKind, DocumentQaLimits, DocumentQaMessage } from "@/type
  * Ask a question about one PDF. Every answer shows the passages of the document
  * it relies on, and "the document does not say" is a normal, honest result.
  */
-export function DocumentQaPanel({ kind, documentId, sleep }: { kind: DocumentQaKind; documentId: string; sleep?: (ms: number) => Promise<void> }) {
+export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" }: { kind: DocumentQaKind; documentId: string; sleep?: (ms: number) => Promise<void>; initialQuestion?: string }) {
   const [messages, setMessages] = useState<DocumentQaMessage[]>([]);
   const [limits, setLimits] = useState<DocumentQaLimits | null>(null);
-  const [question, setQuestion] = useState("");
+  // A caller may prepare a draft; only the explicit form submission calls AI.
+  const [question, setQuestion] = useState(() => [...initialQuestion].slice(0, MAX_QUESTION_LENGTH).join(""));
   const [loading, setLoading] = useState(true);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");

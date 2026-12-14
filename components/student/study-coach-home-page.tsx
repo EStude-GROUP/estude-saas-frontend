@@ -1,161 +1,93 @@
 "use client";
 
 import { FEATURES } from "@/lib/features";
-
-import { ArrowRight, BookOpenCheck, BrainCircuit, Layers, Lightbulb, LoaderCircle, Map as MapIcon, RotateCcw, Sparkles, Target } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Layers, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "@/lib/portal-navigation";
 import { StudentShell } from "@/components/student/student-shell";
 import { StudentExamReviewPanel } from "@/components/student/student-review-page";
 import { StudyCoachMaterialLibrary } from "@/components/student/study-coach-material-library";
+import { LearningError, LearningMetrics, LearningSkeleton, AssessmentExplanation } from "@/components/student/study-coach-progress-ui";
 import { Button } from "@/components/ui/button";
 import { studyCoachService } from "@/lib/study-coach-api";
-import { actionHref, actionLabels, masteryLabels, masteryTones, studentError } from "@/lib/study-coach-view";
-import type { ConceptMasteryState, ConceptMasteryView, LearningInsight, StudyCoachCapabilities, StudyCoachMaterial } from "@/types/study-coach";
+import { studentError } from "@/lib/study-coach-view";
+import { learningSummary, nextLearningActions, summarizeConcepts } from "@/lib/study-coach-progress";
+import type { ConceptMasteryView, LearningInsight, StudyCoachCapabilities, StudyCoachMaterial, StudyCoachQuizHistoryItem } from "@/types/study-coach";
 
-
-
-const states: ConceptMasteryState[] = ["STRONG", "PROFICIENT", "DEVELOPING", "NEEDS_SUPPORT", "NEW"];
 type StudyCoachMenu = "self-study" | "exam-review";
-
 export function StudyCoachHomePage() {
   const router = useRouter();
   const [capabilities, setCapabilities] = useState<StudyCoachCapabilities | null>(null);
-  const [mastery, setMastery] = useState<ConceptMasteryView[]>([]);
-  const [materials, setMaterials] = useState<StudyCoachMaterial[]>([]);
+  const [mastery, setMastery] = useState<ConceptMasteryView[] | null>(null);
+  const [materials, setMaterials] = useState<StudyCoachMaterial[] | null>(null);
+  const [history, setHistory] = useState<StudyCoachQuizHistoryItem[] | null>(null);
   const [insight, setInsight] = useState<LearningInsight | null>(null);
-  const [dueCount, setDueCount] = useState(0);
+  const [dueCount, setDueCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialErrors, setPartialErrors] = useState<string[]>([]);
   const [activeMenu, setActiveMenu] = useState<StudyCoachMenu>("self-study");
-
+  const libraryChanged = useCallback((items: StudyCoachMaterial[] | null) => setMaterials(items), []);
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    setLoading(true); setError(""); setPartialErrors([]); setMastery(null); setHistory(null); setDueCount(null); setInsight(null);
     try {
-      const available = await studyCoachService.getCapabilities();
-      setCapabilities(available);
-      const [masteryData, materialData, insightData, queue] = await Promise.all([
-        available.mastery.enabled ? studyCoachService.getMastery() : Promise.resolve({ items: [], total: 0, activity: { flashcardReviewCount: 0, quizAnswerCount: 0, flashcardSessionCount: 0, quizCompletionCount: 0, totalCompletedSessions: 0, totalActivityCount: 0 } }),
-        available.materials.enabled ? studyCoachService.getMaterials(1, 100) : Promise.resolve({ items: [], meta: { page: 1, limit: 100, total: 0, totalPages: 0 } }),
-        available.insights.enabled ? studyCoachService.getInsights({ scope: "STUDENT" }) : Promise.resolve({ items: [], total: 0 }),
-        available.flashcards.enabled ? studyCoachService.getDueQueue() : Promise.resolve({ dueCount: 0, newCount: 0 }),
+      const caps = await studyCoachService.getCapabilities();
+      setCapabilities(caps);
+      const [progress, attempts, insights, queue] = await Promise.allSettled([
+        caps.mastery.enabled ? studyCoachService.getMastery() : Promise.resolve(null),
+        caps.quiz.enabled ? studyCoachService.getQuizHistory() : Promise.resolve(null),
+        caps.insights.enabled ? studyCoachService.getInsights({ scope: "STUDENT" }) : Promise.resolve(null),
+        caps.flashcards.enabled ? studyCoachService.getDueQueue() : Promise.resolve(null),
       ]);
-      setMastery(masteryData.items);
-      setMaterials(materialData.items.filter((material) => material.readyForStudy));
-      setInsight(insightData.items[0] ?? null);
-      setDueCount(queue.dueCount + queue.newCount);
-    } catch (cause) {
-      setError(studentError(cause, "Không thể tải Study Coach."));
-    } finally {
-      setLoading(false);
-    }
+      const failures: string[] = [];
+      if (progress.status === "fulfilled") setMastery(progress.value?.items ?? null); else failures.push("tiến độ");
+      if (attempts.status === "fulfilled") setHistory(attempts.value?.items ?? null); else failures.push("lịch sử luyện tập");
+      if (insights.status === "fulfilled") setInsight(insights.value?.items.find((item) => item.isFresh) ?? null); else failures.push("đề xuất hệ thống");
+      if (queue.status === "fulfilled") setDueCount(queue.value?.dueCount ?? null); else failures.push("lịch ôn thẻ");
+      setPartialErrors(failures);
+    } catch (cause) { setError(studentError(cause, "Không thể tải Study Coach.")); }
+    finally { setLoading(false); }
   }, []);
-
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const syncMenuWithHash = () =>
-      setActiveMenu(
-        FEATURES.examAnalysis && window.location.hash === "#exam-review" ? "exam-review" : "self-study",
-      );
-    syncMenuWithHash();
-    window.addEventListener("hashchange", syncMenuWithHash);
-    return () => window.removeEventListener("hashchange", syncMenuWithHash);
+    const sync = () => setActiveMenu(FEATURES.examAnalysis && window.location.hash === "#exam-review" ? "exam-review" : "self-study");
+    sync(); window.addEventListener("hashchange", sync); return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const masteryByDocument = useMemo(() => new Map(
-    materials.map((material) => [
-      material.id,
-      mastery.filter((item) => item.documentId === material.id),
-    ]),
-  ), [mastery, materials]);
-  const nextAction = insight?.nextActions[0] ?? null;
-  const actionableNext = nextAction && capabilities && (
-    (nextAction.actionType === "REVIEW" && capabilities.flashcards.enabled) ||
-    (nextAction.actionType === "LEARN" && capabilities.knowledgeMap.enabled) ||
-    ((nextAction.actionType === "PRACTICE" || nextAction.actionType === "CHALLENGE") && capabilities.quiz.enabled)
-  ) ? nextAction : null;
   const selectMenu = (menu: StudyCoachMenu) => {
-    setActiveMenu(menu);
-    const url = new URL(window.location.href);
-    url.hash = menu === "exam-review" ? "exam-review" : "";
+    setActiveMenu(menu); const url = new URL(window.location.href); url.hash = menu === "exam-review" ? "exam-review" : "";
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
-  const chooseMaterial = () => {
-    selectMenu("self-study");
-    window.requestAnimationFrame(() =>
-      document.getElementById("study-coach-materials")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      }),
-    );
-  };
-
-  return <StudentShell><div data-testid="study-coach-home">
-    <nav
-      className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-card sm:inline-grid sm:grid-cols-2"
-      aria-label="Chọn nội dung Study Coach"
-    >
-      <Button variant="plain"
-        type="button"
-        onClick={() => selectMenu("self-study")}
-        className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-black transition ${activeMenu === "self-study" ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"}`}
-        aria-current={activeMenu === "self-study" ? "page" : undefined}
-      >
-        <Layers className="size-4" /> Tự học
-      </Button>
-      {FEATURES.examAnalysis ? <Button variant="plain"
-        type="button"
-        onClick={() => selectMenu("exam-review")}
-        className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-black transition ${activeMenu === "exam-review" ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"}`}
-        aria-current={activeMenu === "exam-review" ? "page" : undefined}
-      >
-        <BookOpenCheck className="size-4" /> Ôn tập bài kiểm tra
-      </Button> : null}
-    </nav>
-
-    {activeMenu === "exam-review" ? (
-      <section id="exam-review" className="mt-5">
-        <StudentExamReviewPanel embedded />
-      </section>
-    ) : (
-      <>
-    <header className="mt-5 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 to-blue-500 p-6 text-white shadow-card sm:p-8">
-      <p className="text-xs font-black uppercase tracking-[0.18em] text-blue-100">AI Study Coach</p>
-      <h1 className="mt-2 text-3xl font-black">Học tiếp từ đúng nơi bạn cần</h1>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-50">Hoạt động học của bạn được tổng hợp thành tiến độ, gợi ý ôn tập và lời giải thích dễ hiểu.</p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        {capabilities?.flashcards.enabled ? <Button onClick={() => actionableNext ? router.push(actionHref(actionableNext.actionType, actionableNext.documentId)) : chooseMaterial()}><ArrowRight className="size-4" /> {actionableNext ? "Tiếp tục học" : "Chọn tài liệu để học"}</Button> : null}
-        {capabilities?.insights.enabled ? <Button variant="outline" className="border-white/50 bg-white/10 text-white hover:bg-white/20" onClick={() => router.push("/student/study-coach/insights")}><Sparkles className="size-4" /> Xem phân tích</Button> : null}
-      </div>
-    </header>
-
-    {loading ? <section className="mt-6 grid min-h-56 place-items-center rounded-2xl border border-slate-200 bg-white" aria-live="polite"><div className="text-center"><LoaderCircle className="mx-auto size-7 animate-spin text-brand-600" /><p className="mt-3 text-sm font-bold text-slate-500">Đang đồng bộ tiến trình học...</p></div></section> : error ? <section className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-6" role="alert"><h2 className="font-black text-rose-800">Chưa tải được Study Coach</h2><p className="mt-2 text-sm text-rose-700">{error}</p><Button variant="outline" className="mt-4" onClick={() => void load()}><RotateCcw className="size-4" /> Thử lại</Button></section> : capabilities ? <>
-      {capabilities.materials.enabled ? <StudyCoachMaterialLibrary capabilities={capabilities} /> : null}
-
-      <section className="mt-6 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        {capabilities.mastery.enabled ? <section id="mastery-by-document" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card"><div className="flex items-center justify-between"><div><p className="text-xs font-black uppercase tracking-wider text-brand-600">Tiến trình hiện tại</p><h2 className="mt-1 text-xl font-black">Năng lực theo từng tài liệu</h2><p className="mt-2 text-sm text-slate-500">Mỗi tài liệu có kết quả riêng, không trộn lẫn kiến thức giữa các tài liệu.</p></div><Target className="size-6 text-brand-600" /></div>{materials.length ? <div className="mt-5 grid gap-3" data-testid="mastery-by-document">{materials.map((material) => <DocumentMasteryCard key={material.id} material={material} items={masteryByDocument.get(material.id) ?? []} onOpen={() => router.push(`/student/study-coach/materials/${encodeURIComponent(material.id)}/mastery`)} />)}</div> : <p className="mt-5 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">Khi một tài liệu được xử lý xong, năng lực học tập của tài liệu đó sẽ xuất hiện tại đây.</p>}</section> : null}
-        {capabilities.insights.enabled ? <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700"><Lightbulb className="size-5" /></span><h2 className="text-lg font-black">Hành động tiếp theo</h2></div>{actionableNext ? <div className="mt-4" data-testid="insight-next-action"><p className="font-black text-slate-900">{actionLabels[actionableNext.actionType]} · {actionableNext.conceptName}</p><p className="mt-2 text-sm leading-6 text-slate-500">{actionableNext.reason}</p><Button className="mt-4" onClick={() => router.push(actionHref(actionableNext.actionType, actionableNext.documentId))}>Bắt đầu <ArrowRight className="size-4" /></Button></div> : <p className="mt-4 text-sm leading-6 text-slate-500">Chưa có đề xuất khả dụng. Hãy tiếp tục một hoạt động đang được bật.</p>}</div> : null}
-      </section>
-
-      <section className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {capabilities.flashcards.enabled ? <Shortcut icon={Layers} label="Ôn thẻ ghi nhớ" detail={`${dueCount} thẻ đang chờ · chọn tài liệu để ôn`} onClick={chooseMaterial} /> : null}
-        {capabilities.quiz.enabled ? <Shortcut icon={BrainCircuit} label="Làm bài luyện" detail="Chọn tài liệu để nội dung không bị trộn lẫn" onClick={chooseMaterial} /> : null}
-        {capabilities.mastery.enabled ? <Shortcut icon={MapIcon} label="Xem năng lực" detail="Tách riêng theo tài liệu" onClick={() => document.getElementById("mastery-by-document")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
-        {capabilities.insights.enabled ? <Shortcut icon={Sparkles} label="Phân tích AI" detail="Gợi ý từ kết quả học" onClick={() => router.push("/student/study-coach/insights")} /> : null}
-      </section>
-    </> : null}
-      </>
-    )}
+  const progress = useMemo(() => mastery === null || materials === null ? null : mastery.filter((item) => materials.some((m) => m.id === item.documentId && m.readyForStudy)), [mastery, materials]);
+  // A newly completed/reprocessed material has a new immutable bundle. Refresh
+  // progress after polling changes its ready version instead of showing zero.
+  const readyVersion = materials?.filter((m) => m.readyForStudy).map((m) => `${m.id}:${m.updatedAt}`).sort().join("|");
+  useEffect(() => {
+    if (!readyVersion || !capabilities?.mastery.enabled) return;
+    let active = true;
+    studyCoachService.getMastery().then((value) => { if (active) setMastery(value.items); }).catch(() => { if (active) { setMastery(null); setPartialErrors((old) => old.includes("tiến độ") ? old : [...old, "tiến độ"]); } });
+    return () => { active = false; };
+  }, [readyVersion, capabilities?.mastery.enabled]);
+  const summary = progress === null ? null : summarizeConcepts(progress);
+  const practicedIds = new Set(progress?.filter((item) => item.evidenceCount > 0).map((item) => item.documentId));
+  const actions = capabilities ? nextLearningActions(materials ?? [], progress, insight, capabilities, dueCount) : [];
+  return <StudentShell><div data-testid="study-coach-home" className="min-w-0">
+    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-bold text-brand-600">Study Coach</p><h1 className="mt-1 text-2xl font-black text-slate-950">Học tập theo cách của bạn</h1></div><nav className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label="Chọn nội dung Study Coach">{([{ value: "self-study", label: "Tự học", Icon: Layers }, ...(FEATURES.examAnalysis ? [{ value: "exam-review", label: "Ôn tập bài kiểm tra", Icon: BookOpenCheck }] : [])] as const).map(({ value, label, Icon }) => <Button key={value} variant={activeMenu === value ? "primary" : "ghost"} onClick={() => selectMenu(value as StudyCoachMenu)} aria-current={activeMenu === value ? "page" : undefined}><Icon className="size-4" />{label}</Button>)}</nav></header>
+    {activeMenu === "exam-review" ? <section id="exam-review" className="mt-5"><StudentExamReviewPanel embedded /></section> : <>
+      <section className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-5 sm:p-6"><p className="text-sm font-bold text-brand-700">Chào bạn, hôm nay mình học gì?</p><h2 className="mt-1 text-xl font-black text-slate-950">Tiếp tục từ nội dung bạn cần</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{loading ? "Đang tải kết quả học tập của bạn…" : progress === null ? "Chọn tài liệu để bắt đầu hoặc tiếp tục học. Các chỉ số chỉ xuất hiện khi dữ liệu đã tải đầy đủ." : learningSummary(progress)}</p>{actions[0] ? <Button className="mt-4" onClick={() => router.push(actions[0].href)}>{actions[0].label}<ArrowRight className="size-4" /></Button> : null}</section>
+      {loading ? <LearningSkeleton /> : error ? <LearningError message={error} onRetry={() => void load()} /> : capabilities ? <>
+        {partialErrors.length ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">Chưa tải được {partialErrors.join(", ")}. Các phần còn lại vẫn dùng được. <Button variant="ghost" onClick={() => void load()}>Tải lại dữ liệu</Button></div> : null}
+        <LearningMetrics values={[
+          { label: "Tài liệu học tập", value: materials === null ? "—" : String(materials.length), detail: "Toàn bộ thư viện hiện tại" },
+          { label: "Tài liệu đã luyện tập", value: summary ? String(practicedIds.size) : "—", detail: "Có bằng chứng từ bài đã nộp" },
+          { label: "Nội dung đã nắm vững", value: summary ? String(summary.mastered) : "—", detail: "Nắm vững và nắm rất vững" },
+          { label: "Nội dung cần ôn lại", value: summary ? String(summary.support) : "—", detail: "Theo đánh giá hiện tại" },
+        ]} />
+        <p className="mt-2 text-xs text-slate-500">Thống kê trên các tài liệu hiện tại. Nội dung ở các tài liệu khác nhau được tính riêng; đây không phải năng lực chung của một môn học.</p>
+        <section className="mt-6" aria-label="Bạn nên học gì tiếp theo?"><h2 className="text-lg font-black text-slate-950">Bạn nên học gì tiếp theo?</h2><p className="mt-1 text-xs text-slate-500">Đề xuất hệ thống và lối tắt theo trạng thái tài liệu được ghi rõ bên dưới.</p>{actions.length ? <div className="mt-3 grid gap-3 lg:grid-cols-3">{actions.map((action) => <article key={action.id} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5" data-testid={action.source === "recommendation" ? "insight-next-action" : "learning-shortcut"}><p className="text-xs font-bold text-brand-700">{action.source === "recommendation" ? "Đề xuất từ hệ thống" : "Lối tắt học tập"}</p><h3 className="mt-2 line-clamp-2 break-words font-bold [overflow-wrap:anywhere]" title={action.title}>{action.title}</h3><p className="my-3 text-sm leading-6 text-slate-600">{action.reason}</p><Button className="mt-auto w-fit" variant="outline" onClick={() => router.push(action.href)}>{action.label}<ArrowRight className="size-4" /></Button></article>)}</div> : <p className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{materials === null ? "Đang chờ thư viện tài liệu." : !materials.length ? "Tải tài liệu đầu tiên để bắt đầu học cùng Study Coach." : "Chưa có hoạt động khả dụng. Kiểm tra trạng thái xử lý tài liệu và các tính năng đang được bật."}</p>}</section>
+        {capabilities.materials.enabled ? <StudyCoachMaterialLibrary capabilities={capabilities} mastery={progress} history={history} onLibraryChange={libraryChanged} /> : <p className="mt-5 text-sm text-slate-500">Thư viện tài liệu hiện chưa khả dụng.</p>}
+        {capabilities.insights.enabled ? <Button variant="ghost" className="mt-4" onClick={() => router.push("/student/study-coach/insights")}><Sparkles className="size-4" /> Xem phân tích học tập</Button> : null}
+        <AssessmentExplanation />
+      </> : null}
+    </>}
   </div></StudentShell>;
-}
-
-function DocumentMasteryCard({ material, items, onOpen }: { material: StudyCoachMaterial; items: ConceptMasteryView[]; onOpen: () => void }) {
-  const totalEvidence = items.reduce((sum, item) => sum + item.correctEvidence + item.incorrectEvidence, 0);
-  const correctEvidence = items.reduce((sum, item) => sum + item.correctEvidence, 0);
-  const accuracy = totalEvidence ? Math.round((correctEvidence / totalEvidence) * 100) : null;
-  return <article className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h3 className="truncate font-black text-slate-950">{material.title}</h3><p className="mt-1 text-xs text-slate-500">{items.length} khái niệm · {accuracy === null ? "Chưa làm bài luyện" : `Độ chính xác ${accuracy}%`}</p></div><Button variant="outline" onClick={onOpen}>Xem chi tiết <ArrowRight className="size-4" /></Button></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">{states.map((state) => <div key={state} className={`rounded-xl border px-3 py-2 ${masteryTones[state]}`}><p className="text-lg font-black">{items.filter((item) => item.state === state).length}</p><p className="text-[11px] font-bold">{masteryLabels[state]}</p></div>)}</div></article>;
-}
-
-function Shortcut({ label, detail, icon: Icon, onClick }: { label: string; detail: string; icon: typeof Layers; onClick: () => void }) {
-  return <Button variant="plain" type="button" onClick={onClick} className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-card transition hover:border-brand-300 focus:outline-none focus:ring-4 focus:ring-blue-100"><Icon className="size-5 text-brand-600" /><span className="mt-3 block font-black text-slate-900">{label}</span><span className="mt-1 block text-xs text-slate-500">{detail}</span></Button>;
 }

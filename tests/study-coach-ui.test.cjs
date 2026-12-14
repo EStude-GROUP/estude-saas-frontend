@@ -81,11 +81,11 @@ async function renderComponent(t, file, exportName, api, options = {}) {
     if (id === "lucide-react") return new Proxy({}, { get: (_target, name) => (props) => React.createElement("svg", { ...props, "data-icon": String(name) }) });
     if (id === "@/components/student/student-shell") return { StudentShell: ({ children }) => React.createElement("main", null, children) };
     if (id === "@/components/student/student-review-page") return { StudentExamReviewPanel: () => React.createElement("section", { "data-testid": "exam-review-panel" }, "Ôn tập bài kiểm tra") };
-    if (id === "@/components/student/study-coach-material-library") return { StudyCoachMaterialLibrary: () => React.createElement("section", { "data-testid": "material-library" }) };
+    if (id === "@/components/student/study-coach-material-library") return { StudyCoachMaterialLibrary: ({ onLibraryChange }) => { React.useEffect(() => { api.getMaterials().then((result) => onLibraryChange?.(result.items)); }, [onLibraryChange]); return React.createElement("section", { "data-testid": "material-library" }, "Tài liệu học tập của bạn"); } };
     if (id === "@/components/ui/button") return { Button: ({ children, ...props }) => React.createElement("button", props, children) };
     if (id === "@/components/ui/form-control") return { ...require("./helpers/register-ui.cjs").formControls,  Select: ({ children, label, ...props }) => React.createElement("label", null, label, React.createElement("select", props, children)) };
-    if (id === "@/lib/study-coach-api") return { studyCoachService: api };
-    if (id === "@/lib/study-coach-view") return { difficultyLabels: { EASY: "Dễ", MEDIUM: "Trung bình", HARD: "Thử thách" }, masteryLabels: { NEW: "Chưa đủ dữ liệu", NEEDS_SUPPORT: "Cần ôn lại", DEVELOPING: "Đang tiến bộ", PROFICIENT: "Nắm vững", STRONG: "Nắm rất vững" }, masteryTones: { NEW: "", NEEDS_SUPPORT: "", DEVELOPING: "", PROFICIENT: "", STRONG: "" }, actionLabels: { LEARN: "Xem lại kiến thức", PRACTICE: "Làm bài luyện", REVIEW: "Ôn thẻ ghi nhớ", CHALLENGE: "Làm bài nâng cao" }, actionHref: () => "/next", isInsightDisabled: (error) => error?.disabled === true, studentError: (error, fallback) => error?.message || fallback };
+    if (id === "@/lib/study-coach-api") return { studyCoachService: { getCapabilities: async () => capabilities(), getQuizHistory: async () => ({ items: [], total: 0 }), ...api } };
+    if (id === "@/lib/study-coach-view") return { materialLifecycleLabels: { PROCESSING: "Đang xử lý" }, difficultyLabels: { EASY: "Dễ", MEDIUM: "Trung bình", HARD: "Thử thách" }, masteryLabels: { NEW: "Chưa đủ dữ liệu", NEEDS_SUPPORT: "Cần ôn lại", DEVELOPING: "Đang tiến bộ", PROFICIENT: "Nắm vững", STRONG: "Nắm rất vững" }, masteryTones: { NEW: "", NEEDS_SUPPORT: "", DEVELOPING: "", PROFICIENT: "", STRONG: "" }, actionLabels: { LEARN: "Xem lại kiến thức", PRACTICE: "Làm bài luyện", REVIEW: "Ôn thẻ ghi nhớ", CHALLENGE: "Làm bài nâng cao" }, actionHref: () => "/next", isInsightDisabled: (error) => error?.disabled === true, studentError: (error, fallback) => error?.message || fallback };
     return originalRequire(id);
   };
   loaded._compile(compiled, filename);
@@ -100,21 +100,23 @@ async function renderComponent(t, file, exportName, api, options = {}) {
 test("mastery explains evidence, shows filter counts and filters locally", async (t) => {
   const calls = [];
   const item = { conceptId: "concept", conceptName: "Tế bào", topicId: "topic", documentId: "doc", masteryScore: 0.4, evidenceCount: 3, correctEvidence: 1, incorrectEvidence: 2, state: "NEEDS_SUPPORT", targetDifficulty: "EASY", updatedAt: new Date().toISOString() };
-  const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", { getMastery: async (query) => { calls.push(query); return { items: calls.length === 1 ? [item] : [], total: calls.length === 1 ? 1 : 0, activity: { flashcardReviewCount: 12, quizAnswerCount: 3, flashcardSessionCount: 2, quizCompletionCount: 1, totalCompletedSessions: 3, totalActivityCount: 3 } }; }, getMaterial: async () => ({ id: "doc", title: "cells.pdf" }) }, { materialId: "doc" });
-  assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Cần ôn lại/); assert.match(ui.text(), /Ôn lại kiến thức nền/); assert.match(ui.text(), /Cách đọc gợi ý luyện tiếp/); assert.match(ui.text(), /Kết quả bài luyện/); assert.match(ui.text(), /Gợi ý luyện tiếp/); assert.match(ui.text(), /Lượt ôn thẻ/); assert.match(ui.text(), /Lượt làm bài/); assert.match(ui.text(), /1 đúng · 2 sai/); assert.match(ui.text(), /40%/); assert.doesNotMatch(ui.text(), /Mức bài phù hợp tiếp theo/);
+  const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", { getMastery: async (query) => { calls.push(query); return { items: calls.length === 1 ? [item] : [], total: calls.length === 1 ? 1 : 0, policy: { minimumEvidenceRequired: 3 }, activity: { flashcardReviewCount: 12, quizAnswerCount: 3, flashcardSessionCount: 2, quizCompletionCount: 1, totalCompletedSessions: 3, totalActivityCount: 3 } }; }, getMaterial: async () => ({ id: "doc", title: "cells.pdf", readyForStudy: true }) }, { materialId: "doc" });
+  assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Cần ôn lại/); assert.match(ui.text(), /Củng cố kiến thức nền/); assert.match(ui.text(), /Cách Study Coach đánh giá/); assert.match(ui.text(), /Bằng chứng luyện tập/); assert.match(ui.text(), /1 đúng · 2 sai \(trọng số\)/); assert.match(ui.text(), /40%/);
   await act(async () => { ui.button("Nắm rất vững").props.onClick(); await flush(); });
-  assert.deepEqual(calls, [{ documentId: "doc" }]); assert.match(ui.text(), /Chưa có khái niệm ở mức/); assert.match(ui.text(), /Tiếp tục làm bài luyện/);
+  assert.deepEqual(calls, [{ documentId: "doc" }]); assert.match(ui.text(), /Không có nội dung thuộc mức đã chọn/);
+
 });
 
 test("mastery gives neutral next steps before there is enough evidence", async (t) => {
   const item = { conceptId: "concept", conceptName: "Nguyên phân", topicId: "topic", documentId: "doc", masteryScore: 0.5, evidenceCount: 0, correctEvidence: 0, incorrectEvidence: 0, state: "NEW", targetDifficulty: "EASY", updatedAt: new Date().toISOString() };
   const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", {
     getMastery: async () => ({ items: [item], total: 1, activity: { flashcardReviewCount: 0, quizAnswerCount: 0, flashcardSessionCount: 0, quizCompletionCount: 0, totalCompletedSessions: 0, totalActivityCount: 0 }, policy: { minimumEvidenceRequired: 3 } }),
-    getMaterial: async () => ({ id: "doc", title: "Sinh học.pdf" }),
+    getMaterial: async () => ({ id: "doc", title: "Sinh học.pdf", readyForStudy: true }),
   }, { materialId: "doc" });
-  assert.match(ui.text(), /Chưa bắt đầu/);
-  assert.match(ui.text(), /Bắt đầu từ kiến thức nền/);
-  assert.match(ui.text(), /Làm câu hỏi cơ bản để có kết quả đánh giá đầu tiên/);
+  assert.match(ui.text(), /Bắt đầu hành trình học tập/);
+  assert.match(ui.text(), /Bắt đầu luyện tập/);
+  assert.match(ui.text(), /Chưa đủ thông tin đánh giá/);
+  assert.doesNotMatch(ui.text(), /Ước lượng 50%/);
   assert.doesNotMatch(ui.text(), /Ôn lại kiến thức nền/);
 });
 
@@ -129,18 +131,18 @@ test("Study Coach groups mastery by material instead of mixing concepts", async 
     getDueQueue: async () => ({ dueCount: 0, newCount: 0 }),
   };
   const ui = await renderComponent(t, "components/student/study-coach-home-page.tsx", "StudyCoachHomePage", api);
-  assert.match(ui.text(), /Năng lực theo từng tài liệu/);
+  assert.match(ui.text(), /Tài liệu học tập của bạn/);
   assert.match(ui.text(), /Sinh học\.pdf/);
-  assert.match(ui.text(), /Tin học\.pdf/);
-  assert.match(ui.text(), /Học tiếp từ đúng nơi bạn cần/);
+  assert.match(ui.text(), /Bạn nên học gì tiếp theo/);
+  assert.match(ui.text(), /Tiếp tục từ nội dung bạn cần/);
   assert.doesNotMatch(ui.text(), /Năng lực theo khái niệm/);
   assert.ok(ui.button("Tự học"));
   assert.ok(ui.button("Ôn tập bài kiểm tra"));
   assert.doesNotMatch(ui.text(), /exam-review-panel/);
   await act(async () => { ui.button("Ôn tập bài kiểm tra").props.onClick(); await flush(); });
   assert.match(ui.text(), /exam-review-panel/);
-  assert.doesNotMatch(ui.text(), /Học tiếp từ đúng nơi bạn cần/);
-  assert.doesNotMatch(ui.text(), /Năng lực theo từng tài liệu/);
+  assert.doesNotMatch(ui.text(), /Tiếp tục từ nội dung bạn cần/);
+  assert.doesNotMatch(ui.text(), /Tài liệu học tập của bạn/);
 });
 
 test("insights render safe ready/fallback states, preserve action order and prevent duplicate generation", async (t) => {
@@ -223,4 +225,43 @@ test("document-scoped learning pages preserve the selected material context", ()
     assert.match(source, /student\/study-coach\/materials/);
     assert.match(source, /Quay lại tài liệu/);
   }
+});
+
+test("mastery keeps progress when history fails and retries without inventing zero accuracy", async (t) => {
+  let failed = true;
+  const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", {
+    getMaterial: async () => ({ id: "doc", title: "cells.pdf", readyForStudy: true }),
+    getMastery: async () => insightProgress(),
+    getQuizHistory: async () => { if (failed) throw new Error("offline"); return { items: [], total: 0 }; },
+  }, { materialId: "doc" });
+  assert.match(ui.text(), /Tế bào/); assert.match(ui.text(), /Chưa tải được lịch sử bài luyện/);
+  assert.doesNotMatch(ui.text(), /"0%"/);
+  failed = false;
+  await act(async () => { ui.button("Thử lại").props.onClick(); await flush(); });
+  assert.doesNotMatch(ui.text(), /Chưa tải được lịch sử bài luyện/);
+  assert.match(ui.text(), /Hoàn thành bài luyện đầu tiên/);
+});
+
+for (const count of [1, 3]) test(`mastery renders ${count} real history results without claiming a mastery trend`, async (t) => {
+  const history = Array.from({ length: count }, (_, i) => ({ attemptId: `attempt-${i}`, document: { id: "doc" }, submittedAt: `2026-12-${10 + i}T08:00:00Z`, totalQuestions: 10, answeredCount: 8, correctCount: i + 2, percentage: (i + 2) * 10 }));
+  const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", {
+    getMaterial: async () => ({ id: "doc", title: "cells.pdf", readyForStudy: true }), getMastery: async () => insightProgress(), getQuizHistory: async () => ({ items: history, total: count }),
+  }, { materialId: "doc" });
+  assert.equal(ui.renderer.root.findAllByType("polyline").length, count > 1 ? 1 : 0);
+  const chart = ui.renderer.root.findAllByType("svg").find((node) => node.props["aria-label"]?.startsWith("Kết quả đúng"));
+  assert.equal(chart?.findAllByType("circle").length ?? 0, count > 1 ? count : 0);
+  assert.match(ui.text(), /không phải kết luận năng lực tăng hay giảm/);
+  assert.ok(ui.renderer.root.findAllByType("li").some((node) => childText(node.props.children).includes("2/10 câu đúng")));
+  assert.match(ui.text(), count === 1 ? /25%/ : /38%/);
+});
+
+for (const state of ["processing", "disabled", "empty", "failure"]) test(`mastery ${state} state has explicit guidance and no invented concept scores`, async (t) => {
+  const ui = await renderComponent(t, "components/student/study-coach-mastery-page.tsx", "StudyCoachMasteryPage", {
+    getCapabilities: async () => { const caps = capabilities(); if (state === "disabled") caps.mastery.enabled = false; return caps; },
+    getMaterial: async () => ({ id: "doc", title: "cells.pdf", lifecycle: "PROCESSING", readyForStudy: state !== "processing" }),
+    getMastery: async () => { if (state === "failure") throw new Error("Không thể tải tiến độ học tập."); return { ...insightProgress(), items: [], total: 0 }; },
+  }, { materialId: "doc" });
+  const messages = { processing: /Tiến độ xuất hiện sau khi tài liệu được xử lý xong/, disabled: /Theo dõi tiến độ hiện chưa được bật/, empty: /Tài liệu chưa có nội dung để đánh giá/, failure: /Không thể tải tiến độ học tập/ };
+  assert.match(ui.text(), messages[state]);
+  assert.equal(ui.renderer.root.findAll((node) => node.props["data-testid"] === "mastery-concept").length, 0);
 });

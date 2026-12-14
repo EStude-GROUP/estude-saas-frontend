@@ -84,9 +84,9 @@ export function formatFileSize(size: number): string {
 export const masteryLabels: Record<ConceptMasteryState, string> = {
   STRONG: "Nắm rất vững",
   PROFICIENT: "Nắm vững",
-  DEVELOPING: "Đang tiến bộ",
+  DEVELOPING: "Đang củng cố",
   NEEDS_SUPPORT: "Cần ôn lại",
-  NEW: "Chưa đủ dữ liệu",
+  NEW: "Chưa đủ thông tin đánh giá",
 };
 
 export const masteryTones: Record<ConceptMasteryState, string> = {
