@@ -2,6 +2,13 @@
 
 Frontend Next.js cho luồng đăng ký, đăng nhập và trang tổng quan EStude.
 
+Lịch giảng dạy giáo viên tại `/teacher/dashboard` tổng hợp buổi online và ngày
+mở/đóng bài kiểm tra từ Go API, có lọc môn/loại, xem theo ngày và mở chi tiết.
+Trang buổi học online mặc định xem tất cả môn/lớp được phân công; nút tạo mở
+popup chọn môn/lớp, tải danh sách học sinh rồi mới cho xác nhận. Trang tổng
+quan giáo viên dùng thẻ công việc gọn, danh sách học sinh cần chú ý có liên
+kết hồ sơ và nút xuất đầy đủ.
+
 Trang Liên kết phụ huynh mặc định hiển thị liên kết đang hiệu lực. Chọn bộ lọc
 Đã hủy hoặc Tất cả trạng thái để tra cứu liên kết đã hủy; khi xem tất cả, các
 liên kết đã hủy nằm cuối danh sách. Form tạo kiểm tra liên kết khi chọn phụ

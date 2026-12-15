@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "@/components/ui/portal-link";
-import { CalendarClock, CheckCircle2, ChevronRight, ClipboardCheck, Download, LoaderCircle, MessageCircleQuestion, TrendingDown, UserX, CalendarX } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronRight, ClipboardCheck, Download, LoaderCircle, MessageCircleQuestion, TrendingDown, UserX, CalendarX, UsersRound } from "lucide-react";
 import { AssessmentShell, ErrorPanel, LoadingPanel } from "@/components/assessment/assessment-shell";
 import { Button } from "@/components/ui/button";
 import { dashboardService } from "@/lib/dashboard-api";
@@ -41,24 +41,34 @@ const REASON_STYLES: Record<TeacherAlertReason["kind"], { icon: typeof TrendingD
 
 function AlertList({ items }: { items: TeacherStudentAlert[] }) {
   return (
-    <ul className="grid gap-2 md:grid-cols-2">
+    <ul className="grid gap-px bg-slate-100 md:grid-cols-2">
       {items.map((item) => (
-        <li key={item.studentId}>
-          <Link href={`/teacher/students/${item.studentId}`} className="block rounded-lg border border-slate-100 p-3 hover:border-brand-200 hover:bg-brand-50/40">
-            <p className="font-semibold text-slate-900">
-              {item.name} <span className="text-xs font-medium text-slate-500">{[item.code, item.className].filter(Boolean).join(" · ")}</span>
-            </p>
-            <ul className="mt-1.5 grid gap-1">
-              {item.reasons.map((reason) => {
-                const style = REASON_STYLES[reason.kind];
-                const Icon = style.icon;
-                return (
-                  <li key={reason.kind} className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${style.tone}`}>
-                    <Icon className="size-3.5 shrink-0" /> {reason.detail}
-                  </li>
-                );
-              })}
-            </ul>
+        <li key={item.studentId} className="min-w-0 bg-white">
+          <Link href={`/teacher/students/${item.studentId}`} className="group flex h-full items-start gap-3 p-4 transition-colors hover:bg-brand-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 sm:px-5">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">
+              {item.name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("")}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-bold text-slate-900 group-hover:text-brand-700">{item.name}</p>
+                  <p className="mt-0.5 break-all text-xs text-slate-500">{item.code}</p>
+                </div>
+                {item.className ? <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{item.className}</span> : null}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {item.reasons.map((reason) => {
+                  const style = REASON_STYLES[reason.kind];
+                  const Icon = style.icon;
+                  return (
+                    <li key={reason.kind} className={`inline-flex max-w-full items-start gap-1.5 rounded-md px-2 py-1 text-xs font-medium leading-5 ${style.tone}`}>
+                      <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> <span className="min-w-0 break-words">{reason.detail}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <ChevronRight className="mt-2 size-4 shrink-0 text-slate-400 transition-colors group-hover:text-brand-600" aria-hidden="true" />
           </Link>
         </li>
       ))}
@@ -104,18 +114,18 @@ function QuestionList({ items, tone }: { items: TeacherQuestionInsight[]; tone: 
 
 function TaskCard({ icon, title, count, tone, href, children, empty }: { icon: React.ReactNode; title: string; count: number; tone: string; href?: string; children?: React.ReactNode; empty: string }) {
   return (
-    <section className="flex min-h-48 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-card">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className={`grid size-9 place-items-center rounded-lg ${tone}`}>{icon}</span>
-          <h2 className="font-bold text-slate-900">{title}</h2>
+    <section className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}>{icon}</span>
+          <h3 className="text-sm font-bold leading-5 text-slate-700">{title}</h3>
         </div>
-        <span className="text-2xl font-black text-slate-900" aria-label={`${count} mục`}>{count}</span>
+        <span className="shrink-0 text-3xl font-extrabold tabular-nums text-slate-900" aria-label={`${count} mục`}>{count}</span>
       </div>
       {count === 0 ? (
-        <p className="mt-6 flex items-center gap-2 text-sm text-slate-500"><CheckCircle2 className="size-4 text-emerald-500" /> {empty}</p>
+        <p className="mt-4 flex items-start gap-2 border-t border-slate-100 pt-3 text-sm leading-5 text-slate-500"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" /> {empty}</p>
       ) : (
-        <div className="mt-3 flex-1">{children}</div>
+        <div className="mt-4 flex-1 border-t border-slate-100 pt-3">{children}</div>
       )}
       {href && count > 0 ? (
         <Link href={href} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">
@@ -165,8 +175,8 @@ function ClosingList({ items, now }: { items: TeacherClosingItem[]; now: number 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div title={hint}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="mt-0.5 text-xl font-black text-slate-900">{value}</p>
+      <p className="text-xs font-medium leading-5 text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{value}</p>
     </div>
   );
 }
@@ -184,7 +194,7 @@ function GroupCard({ group }: { group: TeacherGroupStat }) {
         <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chưa có bài nào được chấm xong nên chưa có thống kê.</p>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-3 gap-3">
+          <div className="mt-4 grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3">
             <Stat label="Điểm trung bình" value={formatScore(group.average)} hint="Trên thang 10, lấy lần làm tốt nhất của mỗi học sinh" />
             <Stat label="Tỉ lệ đạt" value={formatPercent(group.passRate)} hint="Theo điểm đạt của từng bài kiểm tra, mặc định 5/10" />
             <Stat label="Lượt có điểm" value={String(group.graded)} />
@@ -262,15 +272,18 @@ export function TeacherOverviewPage() {
       {error ? <ErrorPanel message={error} /> : null}
       {!overview && !error ? <LoadingPanel /> : null}
       {overview ? (
-        <div className="grid gap-6">
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {exportError ? <p role="alert" className="text-sm font-semibold text-rose-600">{exportError}</p> : null}
-            <Button variant="secondary" disabled={exporting} onClick={() => void exportReport()} title="Tải file Excel gồm tổng quan lớp, bảng điểm, học sinh cần chú ý và phân tích câu hỏi">
-              {exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />} Xuất báo cáo
-            </Button>
+        <div className="grid min-w-0 gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm leading-6 text-slate-500">Theo dõi công việc và tình hình học tập của các lớp đang dạy.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {exportError ? <p role="alert" className="text-sm font-semibold text-rose-600">{exportError}</p> : null}
+              <Button variant="outline" disabled={exporting} onClick={() => void exportReport()} title="Tải file Excel gồm tổng quan lớp, bảng điểm, học sinh cần chú ý và phân tích câu hỏi">
+                {exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />} Xuất báo cáo
+              </Button>
+            </div>
           </div>
           <section aria-label="Cần xử lý ngay">
-            <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Cần xử lý ngay</h2>
+            <h2 className="mb-3 text-base font-bold text-slate-900">Cần xử lý ngay</h2>
             <div className="grid gap-4 lg:grid-cols-3">
               <TaskCard icon={<ClipboardCheck className="size-5 text-brand-700" />} tone="bg-brand-50" title="Bài chờ chấm" count={overview.toGradeTotal} empty="Không có bài nào chờ chấm.">
                 <GradeList items={overview.toGrade} now={now} />
@@ -283,24 +296,37 @@ export function TeacherOverviewPage() {
               </TaskCard>
             </div>
           </section>
-          <section aria-label="Học sinh cần chú ý">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Học sinh cần chú ý{overview.attentionTotal > 0 ? ` (${overview.attentionTotal})` : ""}</h2>
-              <p className="text-xs text-slate-400">Điểm giảm liên tiếp 3 bài, chưa nộp từ 2 bài đã kết thúc, hoặc vắng quá ngưỡng cảnh báo.</p>
-            </div>
+          <section aria-label="Học sinh cần chú ý" className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+            <header className="flex items-start gap-3 border-b border-slate-100 p-4 sm:px-5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700"><UsersRound className="size-5" aria-hidden="true" /></span>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Học sinh cần chú ý{overview.attentionTotal > 0 ? <span className="ml-2 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800"> ({overview.attentionTotal})</span> : ""}</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Điểm giảm liên tiếp 3 bài, chưa nộp từ 2 bài đã kết thúc, hoặc vắng quá ngưỡng cảnh báo.</p>
+              </div>
+            </header>
             {overview.attention.length === 0 ? (
-              <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500"><CheckCircle2 className="size-4 text-emerald-500" /> Chưa có học sinh nào cần chú ý.</p>
+              <p className="flex items-center gap-2 p-5 text-sm text-slate-500"><CheckCircle2 className="size-4 shrink-0 text-emerald-500" /> Chưa có học sinh nào cần chú ý.</p>
             ) : (
               <>
                 <AlertList items={overview.attention} />
-                {overview.attentionTotal > overview.attention.length ? <p className="mt-2 text-xs text-slate-500">Còn {overview.attentionTotal - overview.attention.length} học sinh nữa, xem đầy đủ trong file xuất báo cáo.</p> : null}
+                {overview.attentionTotal > overview.attention.length ? (
+                  <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-5">
+                    <div className="text-xs leading-5 text-slate-500">
+                      <p className="font-semibold text-slate-700">Đang hiển thị {overview.attention.length} / {overview.attentionTotal} học sinh</p>
+                      <p>Còn {overview.attentionTotal - overview.attention.length} học sinh nữa, xem đầy đủ trong file xuất báo cáo.</p>
+                    </div>
+                    <Button variant="outline" size="sm" disabled={exporting} onClick={() => void exportReport()}>
+                      {exporting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />} Xuất danh sách đầy đủ
+                    </Button>
+                  </footer>
+                ) : null}
               </>
             )}
           </section>
           <section aria-label="Kết quả theo lớp và môn">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Kết quả theo lớp và môn</h2>
-              <p className="text-xs text-slate-400">{overview.passMarkNotice}</p>
+            <div className="mb-3 space-y-1">
+              <h2 className="text-base font-bold text-slate-900">Kết quả theo lớp và môn</h2>
+              <p className="text-xs leading-5 text-slate-500">{overview.passMarkNotice}</p>
             </div>
             {overview.groups.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">Chưa có bài kiểm tra nào được công bố cho lớp của bạn.</p>
@@ -311,9 +337,9 @@ export function TeacherOverviewPage() {
             )}
           </section>
           <section aria-label="Phân tích câu hỏi">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Phân tích câu hỏi</h2>
-              <p className="text-xs text-slate-400">Từ 20 bài gần nhất, chỉ tính câu có ít nhất 10 lượt trả lời.</p>
+            <div className="mb-3 space-y-1">
+              <h2 className="text-base font-bold text-slate-900">Phân tích câu hỏi</h2>
+              <p className="text-xs leading-5 text-slate-500">Từ 20 bài gần nhất, chỉ tính câu có ít nhất 10 lượt trả lời.</p>
             </div>
             {overview.hardQuestions.length === 0 && overview.easyQuestions.length === 0 ? (
               <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500"><CheckCircle2 className="size-4 text-emerald-500" /> Chưa có câu hỏi nào quá khó hoặc quá dễ, hoặc chưa đủ lượt làm bài để kết luận.</p>

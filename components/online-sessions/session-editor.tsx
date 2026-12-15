@@ -1,16 +1,23 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Search } from "lucide-react";
+import { Table, TableBody, TableCell, TableEmptyRow, TableHead, TableHeader } from "@/components/ui/data-table";
+import { TableScrollArea } from "@/components/ui/table-scroll-area";
+import { matchesSearchKeyword, normalizeSearchKeyword } from "@/lib/search-keyword";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select, Textarea } from "@/components/ui/form-control";
 import { onlineSessionApi, type OnlineRole, type OnlineSession, type OnlineSessionInput, type OnlineRoster } from "@/lib/online-sessions-api";
 import { onlineLocalInput, onlineUTC } from "@/lib/online-session-view";
+import type { CourseOffering } from "@/lib/course-offering-api";
 import { useAuth } from "@/context/auth-context";
 
-export function OnlineSessionEditor({ role, courseId, courseName, session, onClose, onSaved }: {
-  role: OnlineRole; courseId: string; courseName: string; session?: OnlineSession; onClose: () => void; onSaved: () => void;
+export function OnlineSessionEditor({ role, courseId, courseName, courses, session, onClose, onSaved }: {
+  role: OnlineRole; courseId: string; courseName: string; courses?: CourseOffering[]; session?: OnlineSession; onClose: () => void; onSaved: (courseId: string) => void;
 }) {
   const { user } = useAuth();
+  const [activeCourse, setActiveCourse] = useState(session || !courses || courses.some((course) => course.id === courseId && course.status === "OPEN") ? courseId : "");
+  const [rosterLoading, setRosterLoading] = useState(false);
   const [roster, setRoster] = useState<OnlineRoster | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,23 +31,46 @@ export function OnlineSessionEditor({ role, courseId, courseName, session, onClo
     endsAt: onlineLocalInput(session?.endsAt ?? new Date(Date.now() + 7200000).toISOString()),
     audience: session?.audience ?? "ALL", status: session?.status === "DRAFT" ? "DRAFT" : "SCHEDULED", studentIds: session?.studentIds ?? [],
   }));
-  useEffect(() => { let active = true; onlineSessionApi.roster(role, courseId).then((data) => { if (active) setRoster(data); }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Không tải được học sinh"); }); return () => { active = false; }; }, [role, courseId]);
+  useEffect(() => {
+    let active = true;
+    setRoster(null); setError("");
+    if (!activeCourse) { setRosterLoading(false); return; }
+    setRosterLoading(true);
+    void onlineSessionApi.roster(role, activeCourse).then((data) => { if (active) setRoster(data); })
+      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Không tải được danh sách học sinh"); })
+      .finally(() => { if (active) setRosterLoading(false); });
+    return () => { active = false; };
+  }, [role, activeCourse]);
   function patch<K extends keyof OnlineSessionInput>(key: K, value: OnlineSessionInput[K]) { setForm((current) => ({ ...current, [key]: value })); }
   async function save(event: FormEvent) {
-    event.preventDefault(); if (lock.current || !roster) return;
+    event.preventDefault(); if (lock.current || !activeCourse || !roster || rosterLoading) return;
     if (Date.parse(onlineUTC(form.endsAt)) <= Date.parse(onlineUTC(form.startsAt))) { setError("Giờ kết thúc phải sau giờ bắt đầu."); return; }
     if (form.audience === "SELECTED" && !form.studentIds.length) { setError("Chọn ít nhất một học sinh."); return; }
     lock.current = true; setBusy(true); setError("");
-    try { await onlineSessionApi.save(role, courseId, session?.id, { ...form, startsAt: session && form.startsAt === onlineLocalInput(session.startsAt) ? session.startsAt : onlineUTC(form.startsAt), endsAt: session && form.endsAt === onlineLocalInput(session.endsAt) ? session.endsAt : onlineUTC(form.endsAt), studentIds: form.audience === "ALL" ? [] : form.studentIds }); onSaved(); }
+    try { await onlineSessionApi.save(role, activeCourse, session?.id, { ...form, startsAt: session && form.startsAt === onlineLocalInput(session.startsAt) ? session.startsAt : onlineUTC(form.startsAt), endsAt: session && form.endsAt === onlineLocalInput(session.endsAt) ? session.endsAt : onlineUTC(form.endsAt), studentIds: form.audience === "ALL" ? [] : form.studentIds }); onSaved(activeCourse); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Không lưu được buổi học"); }
     finally { lock.current = false; setBusy(false); }
   }
-  const students = roster?.students.filter((student) => `${student.fullName} ${student.accountName}`.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"))) ?? [];
-  return <Modal open title={session ? "Chỉnh sửa buổi học online" : "Tạo buổi học online"} description={courseName} onClose={() => { if (!busy) onClose(); }} width="max-w-2xl" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Hủy</Button><Button form="online-session-editor" type="submit" disabled={busy || !roster}>{busy ? "Đang lưu…" : "Xác nhận"}</Button></>}>
-    <form id="online-session-editor" onSubmit={save} className="space-y-4">
+  const students = roster?.students.filter((student) => matchesSearchKeyword(normalizeSearchKeyword(student.fullName, student.accountName), search)) ?? [];
+  const selectedVisible = students.filter((student) => form.studentIds.includes(student.id)).length;
+  const allVisibleSelected = students.length > 0 && selectedVisible === students.length;
+  function selectStudent(id: string, checked: boolean) {
+    patch("studentIds", checked ? [...new Set([...form.studentIds, id])] : form.studentIds.filter((value) => value !== id));
+  }
+  function selectVisible(checked: boolean) {
+    const visibleIDs = new Set(students.map((student) => student.id));
+    patch("studentIds", checked ? [...new Set([...form.studentIds, ...visibleIDs])] : form.studentIds.filter((id) => !visibleIDs.has(id)));
+  }
+  return <Modal open title={session ? "Chỉnh sửa buổi học online" : "Tạo buổi học online"} description={session || !courses ? courseName : "Chọn môn học theo lớp và điền thông tin buổi học."} onClose={() => { if (!busy) onClose(); }} width="min-w-0 max-w-2xl" footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Hủy</Button><Button form="online-session-editor" type="submit" disabled={busy || !activeCourse || !roster || rosterLoading}>{busy ? "Đang lưu…" : "Xác nhận"}</Button></>}>
+    <form id="online-session-editor" onSubmit={save} className="min-w-0 space-y-4">
       {error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
-      {!roster ? <p className="text-sm text-slate-500">Đang tải danh sách môn học theo lớp…</p> : null}
-      <fieldset disabled={busy} className="space-y-4">
+      {!session && courses ? <Select label="Môn học theo lớp" required value={activeCourse} disabled={busy} onChange={(event) => {
+        setActiveCourse(event.target.value); setRoster(null); setSearch("");
+        setForm((current) => ({ ...current, studentIds: [], organizerId: role === "teacher" ? user?.id ?? "" : "" }));
+      }}><option value="">Chọn môn học theo lớp</option>{courses.filter((course) => course.status === "OPEN").map((course) => <option key={course.id} value={course.id}>{course.displayName}</option>)}</Select> : null}
+      {!session && courses && !courses.some((course) => course.status === "OPEN") ? <p role="status" className="text-sm text-slate-500">Chưa có môn học theo lớp đang giảng dạy để tạo buổi học. Liên hệ quản trị trường để kiểm tra phân công.</p> : null}
+      {rosterLoading ? <p role="status" className="text-sm text-slate-500">Đang tải danh sách học sinh…</p> : null}
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
         <Input label="Tên buổi học" value={form.title} required minLength={2} maxLength={200} placeholder="Ví dụ: Ôn tập phương trình bậc hai" onChange={(e) => patch("title", e.target.value)} />
         <Textarea label="Nội dung / mục tiêu rèn luyện" value={form.description} maxLength={4000} rows={3} onChange={(e) => patch("description", e.target.value)} />
         {role === "admin" ? <Select label="Giáo viên tổ chức" required value={form.organizerId} onChange={(e) => patch("organizerId", e.target.value)}><option value="">Chọn giáo viên được phân công</option>{roster?.teachers.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</Select> : null}
@@ -49,7 +79,33 @@ export function OnlineSessionEditor({ role, courseId, courseName, session, onClo
         {form.platform === "ZOOM" ? <Input label="Mật khẩu tham gia (không bắt buộc)" value={form.meetingPasscode ?? ""} autoComplete="off" spellCheck={false} maxLength={128} placeholder="Nhập mật khẩu phòng Zoom nếu có" onChange={(event) => patch("meetingPasscode", event.target.value)} hint="Nhập mật khẩu đã đặt trên Zoom. Có thể để trống nếu đường dẫn mời đã kèm mật khẩu. Học sinh nhận mật khẩu khi bấm Vào học." /> : <p className="text-xs text-slate-500">Google Meet tham gia bằng đường dẫn hoặc mã cuộc họp, không cần nhập mật khẩu phòng riêng tại đây.</p>}
         <div className="grid gap-4 sm:grid-cols-2"><Input label="Bắt đầu (giờ Việt Nam)" type="datetime-local" required value={form.startsAt} onChange={(e) => patch("startsAt", e.target.value)} /><Input label="Kết thúc (giờ Việt Nam)" type="datetime-local" required value={form.endsAt} onChange={(e) => patch("endsAt", e.target.value)} /></div>
         <Select label="Đối tượng tham gia" value={form.audience} onChange={(e) => patch("audience", e.target.value as "ALL" | "SELECTED")}><option value="ALL">Cả môn học theo lớp</option><option value="SELECTED">Chọn nhóm học sinh</option></Select>
-        {form.audience === "SELECTED" ? <div className="space-y-2 rounded-xl border border-slate-200 p-3"><Input aria-label="Tìm học sinh tham gia" placeholder="Tìm theo tên hoặc mã học sinh" value={search} onChange={(e) => setSearch(e.target.value)} /><p className="text-xs text-slate-500">Đã chọn {form.studentIds.length} học sinh</p><div className="max-h-48 overflow-y-auto">{students.map((student) => <label key={student.id} className="flex items-center gap-3 border-b border-slate-100 py-2 text-sm"><Checkbox checked={form.studentIds.includes(student.id)} onChange={(e) => patch("studentIds", e.target.checked ? [...form.studentIds, student.id] : form.studentIds.filter((id) => id !== student.id))} /><span>{student.fullName} <span className="text-xs text-slate-400">{student.accountName}</span></span></label>)}{!students.length ? <p className="py-3 text-sm text-slate-500">Không có học sinh phù hợp.</p> : null}{form.studentIds.filter((id) => !roster?.students.some((student) => student.id === id)).map((id) => <label key={id} className="flex items-center gap-3 py-2 text-sm text-amber-700"><Checkbox checked onChange={() => patch("studentIds", form.studentIds.filter((value) => value !== id))} /><span>Học sinh đã rời lớp — bỏ chọn để lưu thay đổi.</span></label>)}</div></div> : null}
+        {form.audience === "SELECTED" ? <section aria-label="Chọn học sinh tham gia" className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <div className="space-y-3 p-3">
+            <Input icon={Search} aria-label="Tìm học sinh tham gia" placeholder="Tìm theo họ tên hoặc tên tài khoản" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p className="text-slate-500">Đã chọn <span className="font-bold text-brand-700">{form.studentIds.length}</span> / {roster?.students.length ?? 0} học sinh</p>
+              <Button type="button" variant="ghost" size="sm" disabled={!form.studentIds.length} onClick={() => patch("studentIds", [])}>Bỏ chọn tất cả</Button>
+            </div>
+          </div>
+          <TableScrollArea aria-label="Danh sách học sinh tham gia" className="max-h-64 border-t border-slate-100">
+            <Table className="min-w-[420px]" aria-label="Chọn học sinh tham gia buổi học">
+              <TableHeader className="!bg-brand-600 !text-white"><tr>
+                <TableHead className="w-12"><Checkbox aria-label="Chọn tất cả học sinh đang hiển thị" checked={allVisibleSelected} indeterminate={selectedVisible > 0 && !allVisibleSelected} disabled={!students.length || rosterLoading} onChange={(e) => selectVisible(e.target.checked)} /></TableHead>
+                <TableHead>Họ và tên</TableHead><TableHead>Tên tài khoản</TableHead>
+              </tr></TableHeader>
+              <TableBody>{students.length ? students.map((student) => {
+                const checked = form.studentIds.includes(student.id);
+                return <tr key={student.id} className={`cursor-pointer transition hover:bg-brand-50/60 ${checked ? "bg-brand-50/40" : ""}`} onClick={() => selectStudent(student.id, !checked)}>
+                  <TableCell><Checkbox aria-label={`Chọn ${student.fullName} (${student.accountName})`} checked={checked} onClick={(event) => event.stopPropagation()} onChange={(event) => selectStudent(student.id, event.target.checked)} /></TableCell>
+                  <TableCell className="font-semibold text-slate-900">{student.fullName}</TableCell>
+                  <TableCell className="text-slate-500">{student.accountName}</TableCell>
+                </tr>;
+              }) : <TableEmptyRow colSpan={3} message={!activeCourse ? "Chọn môn học theo lớp để xem học sinh." : rosterLoading ? "Đang tải danh sách học sinh…" : "Không có học sinh phù hợp."} />}</TableBody>
+            </Table>
+          </TableScrollArea>
+          <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">Hiển thị {students.length} / {roster?.students.length ?? 0} học sinh. Ô chọn trên tiêu đề áp dụng cho kết quả đang hiển thị.</p>
+          {form.studentIds.filter((id) => roster && !roster.students.some((student) => student.id === id)).map((id) => <label key={id} className="flex items-center gap-3 border-t border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700"><Checkbox aria-label="Bỏ chọn học sinh đã rời lớp" checked onChange={() => selectStudent(id, false)} /><span>Học sinh đã rời lớp — bỏ chọn để lưu thay đổi.</span></label>)}
+        </section> : null}
       </fieldset>
     </form>
   </Modal>;

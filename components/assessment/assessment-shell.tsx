@@ -110,7 +110,7 @@ function AssessmentWorkspaceShell({ children }: { children: ReactNode }) {
 
   const links: WorkspaceLink[] = [
     { href: "/teacher/overview", label: "Tổng quan", icon: LayoutDashboard },
-    { href: "/teacher/dashboard", label: "Lịch học", icon: CalendarDays },
+    { href: "/teacher/dashboard", label: "Lịch giảng dạy", icon: CalendarDays },
     {
       href: "/teacher/classes",
       label: "Lớp học được phân công",

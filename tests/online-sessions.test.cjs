@@ -7,11 +7,14 @@ function load(file,mocks={}) {const filename=path.resolve(file);const mod=new Mo
 const view = load("lib/online-session-view.ts");
 const tableUI = load("components/ui/data-table.tsx", { "@/components/ui/loading-bar": load("components/ui/loading-bar.tsx"), "@/lib/cn": { cn: (...values) => values.filter(Boolean).join(" ") } });
 async function setup(t,overrides={}) {
- const writes=[],saved=[],closed=[];
+ const writes=[],saved=[],closed=[],rosterCalls=[];
  const {OnlineSessionEditor}=load("components/online-sessions/session-editor.tsx",{
+  "@/components/ui/data-table":tableUI,
+  "@/components/ui/table-scroll-area":{TableScrollArea:({children,...props})=>React.createElement("div",props,children)},
+  "@/lib/search-keyword":load("lib/search-keyword.ts"),
   "@/context/auth-context":{useAuth:()=>({user:{id:"teacher"}})},
   "@/lib/online-session-view":view,
-  "@/lib/online-sessions-api":{onlineSessionApi:{roster:async()=>({students:[{id:"s1",fullName:"Nguyễn An",accountName:"an"},{id:"s2",fullName:"Lê Bình",accountName:"binh"}],teachers:[{id:"teacher",fullName:"Cô Lan"}]}),save:async(...args)=>{writes.push(args);if(overrides.fail)throw new Error("Buổi học đã thay đổi");}}},
+  "@/lib/online-sessions-api":{onlineSessionApi:{roster:async(role,id)=>{rosterCalls.push(id);return {students:[{id:"s1",fullName:"Nguyễn An",accountName:"an"},{id:"s2",fullName:"Lê Bình",accountName:"binh"}],teachers:[{id:"teacher",fullName:"Cô Lan"}]};},save:async(...args)=>{writes.push(args);if(overrides.fail)throw new Error("Buổi học đã thay đổi");}}},
   "@/components/ui/modal":{Modal:({children,footer})=>React.createElement("section",null,children,React.createElement("footer",null,footer))},
   "@/components/ui/button":{Button:({children,...p})=>React.createElement("button",p,children)},
   "@/components/ui/form-control":{Input:p=>React.createElement("input",p),Textarea:p=>React.createElement("textarea",p),Checkbox:p=>React.createElement("input",{...p,type:"checkbox"}),Select:({children,...p})=>React.createElement("select",p,children)},
@@ -20,7 +23,7 @@ async function setup(t,overrides={}) {
  const field=label=>ui.root.findAll(node=>typeof node.type==="string"&&node.props.label===label)[0];
  const change=async(label,value)=>act(async()=>field(label).props.onChange({target:{value}}));
  const submit=async()=>act(async()=>ui.root.findByType("form").props.onSubmit({preventDefault(){}}));
- return {ui,writes,saved,closed,change,submit,field};
+ return {ui,writes,saved,closed,rosterCalls,change,submit,field};
 }
 test("draft form edits and cancel never write; footer has only cancel and confirm",async t=>{
  const s=await setup(t);await s.change("Tên buổi học","Tên chưa lưu");await s.change("Trạng thái","DRAFT");assert.equal(s.writes.length,0);
@@ -28,7 +31,7 @@ test("draft form edits and cancel never write; footer has only cancel and confir
 });
 test("confirm sends one request with Vietnam times and only selected students",async t=>{
  const s=await setup(t);await s.change("Tên buổi học","Ôn tập");await s.change("Đường dẫn tham gia","https://meet.google.com/abc-defg-hij");await s.change("Bắt đầu (giờ Việt Nam)","2026-10-23T19:00");await s.change("Kết thúc (giờ Việt Nam)","2026-10-23T20:00");await s.change("Đối tượng tham gia","SELECTED");
- const checks=s.ui.root.findAllByType("input").filter(n=>n.props.type==="checkbox");await act(async()=>checks[0].props.onChange({target:{checked:true}}));await s.submit();assert.equal(s.writes.length,1);assert.equal(s.saved.length,1);
+ const checks=s.ui.root.findAllByType("input").filter(n=>n.props["aria-label"]==="Chọn Nguyễn An (an)");await act(async()=>checks[0].props.onChange({target:{checked:true}}));await s.submit();assert.equal(s.writes.length,1);assert.equal(s.saved.length,1);
  const [role,course,id,input]=s.writes[0];assert.equal(role,"teacher");assert.equal(course,"course");assert.equal(id,undefined);assert.deepEqual(input.studentIds,["s1"]);assert.equal(input.startsAt,"2026-10-23T12:00:00.000Z");assert.equal(input.endsAt,"2026-10-23T13:00:00.000Z");assert.match(input.requestKey,/^[a-f0-9-]{36}$/);
 });
 test("empty group does not save and errors preserve edits",async t=>{
@@ -44,7 +47,7 @@ test("editing an existing session preserves unchanged schedule precision", async
  const s=await setup(t,{props:{session}});await s.change("Nội dung / mục tiêu rèn luyện","Mô tả mới");await s.submit();assert.equal(s.writes[0][3].startsAt,session.startsAt);assert.equal(s.writes[0][3].endsAt,session.endsAt);assert.equal(s.writes[0][3].revision,3);
 });
 
-test("teacher with multiple courses can choose a course and open its session editor", async t => {
+test("teacher defaults to all sessions and can create before filtering a course", async t => {
  const previousWindow=global.window;
  global.window={setInterval:()=>1,clearInterval(){},addEventListener(){},removeEventListener(){}};
  const calls=[];
@@ -69,7 +72,10 @@ test("teacher with multiple courses can choose a course and open its session edi
  let ui;await act(async()=>{ui=create(React.createElement(OnlineSessionPanel,{role:"teacher"}));await new Promise(setImmediate);});
  t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow;});
  const createButton=()=>ui.root.findAllByType("button").find(node=>node.children.includes("Tạo buổi học"));
- assert.equal(createButton().props.disabled,true);
+ assert.equal(createButton().props.disabled,false);
+ assert.deepEqual(calls.at(-1),["teacher",undefined]);
+ await act(async()=>createButton().props.onClick());
+ assert.equal(ui.root.findAllByProps({"data-editor-course":""}).length,1);
  const selector=ui.root.findByProps({"aria-label":"Môn học theo lớp của buổi học online"});
  assert.equal(selector.findAllByType("option").length,3);
  await act(async()=>{selector.props.onChange({target:{value:"history"}});await new Promise(setImmediate);});
@@ -78,7 +84,8 @@ test("teacher with multiple courses can choose a course and open its session edi
  await act(async()=>createButton().props.onClick());
  assert.equal(ui.root.findAllByProps({"data-editor-course":"history"}).length,1);
  await act(async()=>selector.props.onChange({target:{value:""}}));
- assert.equal(createButton().props.disabled,true);
+ assert.equal(createButton().props.disabled,false);
+ assert.deepEqual(calls.at(-1),["teacher",undefined]);
  assert.equal(ui.root.findAllByProps({"data-editor-course":"history"}).length,0);
 });
 
@@ -135,4 +142,33 @@ test("student sees a passcode only after joining and a denied retry removes it",
  denied=true;await act(async()=>join().props.onClick());
  assert.doesNotMatch(JSON.stringify(ui.toJSON()),/007Class#A/);
  assert.match(JSON.stringify(ui.toJSON()),/Lời mời đã thu hồi/);
+});
+
+
+test("creation popup requires a course, loads its roster and clears recipients when course changes",async t=>{
+ const s=await setup(t,{props:{courseId:"",courses:[{id:"math",displayName:"Toán 12A1",status:"OPEN"},{id:"history",displayName:"Lịch sử 12A2",status:"OPEN"},{id:"closed",displayName:"Đã kết thúc",status:"CLOSED"}]}});
+ assert.deepEqual(s.rosterCalls,[]);
+ await s.submit();assert.equal(s.writes.length,0);
+ assert.equal(s.field("Môn học theo lớp").findAllByType("option").length,3);
+ await s.change("Môn học theo lớp","math");assert.deepEqual(s.rosterCalls,["math"]);
+ await s.change("Đối tượng tham gia","SELECTED");
+ await act(async()=>s.ui.root.findAllByType("input").find(n=>n.props["aria-label"]==="Chọn Nguyễn An (an)").props.onChange({target:{checked:true}}));
+ await s.change("Môn học theo lớp","history");
+ assert.deepEqual(s.rosterCalls,["math","history"]);
+ await s.submit();assert.equal(s.writes.length,0);
+ await s.change("Đối tượng tham gia","ALL");await s.submit();assert.equal(s.writes[0][1],"history");assert.deepEqual(s.writes[0][3].studentIds,[]);
+});
+
+
+test("student picker searches without accents and bulk selection affects only matching students",async t=>{
+ const s=await setup(t);await s.change("Đối tượng tham gia","SELECTED");
+ const search=()=>s.ui.root.findAllByType("input").find(n=>n.props["aria-label"]==="Tìm học sinh tham gia");
+ const selectAll=()=>s.ui.root.findAllByType("input").find(n=>n.props["aria-label"]==="Chọn tất cả học sinh đang hiển thị");
+ await act(async()=>search().props.onChange({target:{value:"nguyen an"}}));
+ assert.equal(s.ui.root.findAllByType("td").filter(n=>n.children.includes("Lê Bình")).length,0);
+ await act(async()=>selectAll().props.onChange({target:{checked:true}}));
+ await act(async()=>search().props.onChange({target:{value:"binh"}}));
+ await act(async()=>selectAll().props.onChange({target:{checked:true}}));
+ await act(async()=>selectAll().props.onChange({target:{checked:false}}));
+ await s.submit();assert.deepEqual(s.writes[0][3].studentIds,["s1"]);
 });
