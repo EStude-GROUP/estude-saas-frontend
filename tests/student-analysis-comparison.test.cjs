@@ -654,7 +654,7 @@ test("no source-backed topic match stays explicit and never confirms a topic aut
   });
   assert.match(
     textOf(renderer.toJSON()),
-    /Chưa tìm được chủ đề có đủ căn cứ trong tài liệu/,
+    /chưa tìm được chủ đề có đủ căn cứ trong tài liệu/,
   );
   assert.equal(confirmed, 0);
 });
@@ -695,4 +695,41 @@ test("opening an unclassified report starts source-backed topic matching automat
   });
   assert.equal(suggestions, 1);
   assert.match(textOf(renderer.toJSON()), /Đã tìm chủ đề đề xuất/);
+});
+
+test("topic matching and reanalysis cannot overwrite each other's report version", async (t) => {
+  const view = analysis();
+  view.rawReport.topicPerformance = [{ topicName: "Kiến thức tổng hợp", totalQuestions: 5 }];
+  let releaseTopics, releaseAnalysis;
+  let topicCalls = 0, analysisCalls = 0;
+  const topicsPending = new Promise(resolve => { releaseTopics = resolve; });
+  const analysisPending = new Promise(resolve => { releaseAnalysis = resolve; });
+  const { StudentInterventionPanel } = load(
+    "components/assessment/student-intervention-panel.tsx",
+    apiFor(view, {
+      suggestStudyTopics: async () => { topicCalls++; return topicsPending; },
+      createTeacherStudyAnalysis: async () => { analysisCalls++; return analysisPending; },
+    }),
+  );
+  const renderer = await mount(t, StudentInterventionPanel, props);
+  const buttons = () => renderer.root.findAllByType("button");
+  assert.equal(topicCalls, 1);
+  let refresh = buttons().find(button => textOf(button).includes("Đang đối chiếu chủ đề"));
+  assert.equal(refresh.props.disabled, true);
+  await act(async () => { refresh.props.onClick(); await flush(); });
+  assert.equal(analysisCalls, 0, "even a stale click must not start overlapping analysis");
+  await act(async () => { releaseTopics(view); await flush(); });
+  refresh = buttons().find(button => textOf(button) === "Phân tích lại");
+  assert.equal(refresh.props.disabled, false);
+  assert.match(textOf(renderer.toJSON()), /chưa tìm được chủ đề có đủ căn cứ/);
+  assert.equal(renderer.root.findAllByProps({ role: "alert" }).length, 0, "empty supported results are not an API error");
+  await act(async () => { refresh.props.onClick(); await flush(); });
+  assert.equal(analysisCalls, 1);
+  const topicButton = buttons().find(button => textOf(button) === "Đề xuất chủ đề từ tài liệu");
+  assert.equal(topicButton.props.disabled, true);
+  await act(async () => { topicButton.props.onClick(); refresh.props.onClick(); await flush(); });
+  assert.equal(topicCalls, 1);
+  assert.equal(analysisCalls, 1);
+  await act(async () => { releaseAnalysis(view); await flush(); });
+  assert.equal(buttons().find(button => textOf(button) === "Phân tích lại").props.disabled, false);
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { StudyAiReviewEditor } from "@/components/assessment/study-ai-review-editor";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { examService } from "@/lib/assessment-api";
@@ -47,12 +47,21 @@ export function StudentInterventionPanel({
   const [analysisError, setAnalysisError] = useState("");
   const [analysisRequest, setAnalysisRequest] = useState(0);
   const [reanalyzing, setReanalyzing] = useState(false);
+  const [topicProcessing, setTopicProcessing] = useState(false);
+  const topicProcessingRef = useRef(false);
+  const reanalyzingRef = useRef(false);
+  const onTopicProcessingChange = useCallback((processing: boolean) => {
+    topicProcessingRef.current = processing;
+    setTopicProcessing(processing);
+  }, []);
 
   async function reloadAnalysis() {
     setAnalysis(await loadStudyAnalysis(examId, studentId, attemptId));
   }
 
   async function reanalyze() {
+    if (reanalyzingRef.current || topicProcessingRef.current) return;
+    reanalyzingRef.current = true;
     setReanalyzing(true);
     setAnalysisError("");
     try {
@@ -71,6 +80,7 @@ export function StudentInterventionPanel({
           : "Không thể phân tích lại bài làm",
       );
     } finally {
+      reanalyzingRef.current = false;
       setReanalyzing(false);
     }
   }
@@ -138,11 +148,11 @@ export function StudentInterventionPanel({
         {analysis ? (
           <Button
             size="sm"
-            disabled={reanalyzing}
+            disabled={reanalyzing || topicProcessing}
             onClick={() => void reanalyze()}
           >
             <RotateCcw className={`size-4 ${reanalyzing ? "animate-spin" : ""}`} />
-            {reanalyzing ? "Đang phân tích..." : "Phân tích lại"}
+            {reanalyzing ? "Đang phân tích..." : topicProcessing ? "Đang đối chiếu chủ đề..." : "Phân tích lại"}
           </Button>
         ) : null}
       </div>
@@ -299,6 +309,8 @@ export function StudentInterventionPanel({
                   studentId={studentId}
                   attemptId={attemptId}
                   onChanged={reloadAnalysis}
+                  disabled={reanalyzing}
+                  onProcessingChange={onTopicProcessingChange}
                 />
               </div>
             </details>

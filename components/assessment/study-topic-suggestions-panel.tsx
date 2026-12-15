@@ -13,16 +13,22 @@ export function StudyTopicSuggestionsPanel({
   studentId,
   attemptId,
   onChanged,
+  disabled = false,
+  onProcessingChange,
 }: {
   analysis: TeacherStudyAnalysis;
   examId: string;
   studentId: string;
   attemptId: string;
   onChanged: () => Promise<void>;
+  disabled?: boolean;
+  onProcessingChange?: (processing: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [noMatches, setNoMatches] = useState(false);
+  const inFlight = useRef(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const [reviewOverrides, setReviewOverrides] = useState<
     Record<string, TeacherStudyAnalysis["reviews"][number]>
@@ -50,6 +56,9 @@ export function StudyTopicSuggestionsPanel({
     action: () => Promise<TeacherStudyAnalysis["reviews"][number]>,
     success: string,
   ) {
+    if (disabled || inFlight.current) return;
+    inFlight.current = true;
+    onProcessingChange?.(true);
     setBusy(true);
     setError("");
     setMessage("");
@@ -59,7 +68,7 @@ export function StudyTopicSuggestionsPanel({
       setActiveQuestionId("");
       setRejectingQuestionId("");
       setMessage(success);
-      void onChanged().catch(() => {
+      await onChanged().catch(() => {
         // The decision is already saved and shown locally; a later reload will
         // reconcile the rest of the derived analysis if this refresh fails.
       });
@@ -68,25 +77,32 @@ export function StudyTopicSuggestionsPanel({
         cause instanceof Error ? cause.message : "Không thể cập nhật chủ đề",
       );
     } finally {
+      inFlight.current = false;
+      onProcessingChange?.(false);
       setBusy(false);
     }
   }
 
   const suggestTopics = useCallback(async () => {
+    if (disabled || inFlight.current) return;
+    inFlight.current = true;
+    onProcessingChange?.(true);
     setBusy(true);
     setError("");
     setMessage("");
+    setNoMatches(false);
     try {
       const result = await examService.suggestStudyTopics(
         examId,
         studentId,
         attemptId,
       );
-      if (!result.report.topicSuggestions?.length)
-        throw new Error(
-          "Chưa tìm được chủ đề có đủ căn cứ trong tài liệu. Hãy bổ sung tài liệu phù hợp hoặc kiểm tra chủ đề của câu hỏi.",
-        );
       await onChanged();
+      if (!result.report.topicSuggestions?.length) {
+        setNoMatches(true);
+        setMessage("Đã đối chiếu nhưng chưa tìm được chủ đề có đủ căn cứ trong tài liệu đã công bố của môn này. Kiểm tra nội dung đề và gắn tài liệu cùng chủ đề vào lớp rồi công bố trước khi thử lại. Điểm bài làm được giữ nguyên.");
+        return;
+      }
       setMessage(
         "Đã tìm chủ đề đề xuất. Hãy kiểm tra nguồn và xác nhận từng câu.",
       );
@@ -95,20 +111,22 @@ export function StudyTopicSuggestionsPanel({
         cause instanceof Error ? cause.message : "Không thể đề xuất chủ đề",
       );
     } finally {
+      inFlight.current = false;
+      onProcessingChange?.(false);
       setBusy(false);
     }
-  }, [attemptId, examId, onChanged, studentId]);
+  }, [attemptId, disabled, examId, onChanged, onProcessingChange, studentId]);
 
   useEffect(() => {
     if (
-      !needsSuggestions ||
+      disabled || !needsSuggestions ||
       suggestions.length ||
       automaticAttempt.current === attemptId
     )
       return;
     automaticAttempt.current = attemptId;
     void suggestTopics();
-  }, [attemptId, needsSuggestions, suggestTopics, suggestions.length]);
+  }, [attemptId, disabled, needsSuggestions, suggestTopics, suggestions.length]);
   return (
     <section className="rounded-xl border border-blue-200 p-4">
       <h3 className="font-black">Xác nhận chủ đề cho câu hỏi còn thiếu</h3>
@@ -129,7 +147,7 @@ export function StudyTopicSuggestionsPanel({
       <Button
         className="mt-3"
         variant="outline"
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={() => void suggestTopics()}
       >
         {busy ? "Đang xử lý…" : "Đề xuất chủ đề từ tài liệu"}
@@ -140,7 +158,7 @@ export function StudyTopicSuggestionsPanel({
         </p>
       ) : null}
       {message ? (
-        <p role="status" className="mt-3 text-sm text-emerald-700">
+        <p role="status" className={`mt-3 text-sm ${noMatches ? "text-amber-800" : "text-emerald-700"}`}>
           {message}
         </p>
       ) : null}
@@ -194,7 +212,7 @@ export function StudyTopicSuggestionsPanel({
                   className="mt-1 w-full rounded-lg border p-2 disabled:bg-slate-100 disabled:text-slate-600"
                   maxLength={160}
                   value={name}
-                  disabled={busy || handled}
+                  disabled={busy || disabled || handled}
                   onChange={(event) =>
                     setNames((current) => ({
                       ...current,
@@ -217,7 +235,7 @@ export function StudyTopicSuggestionsPanel({
                   className="mt-3"
                   size="sm"
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy || disabled}
                   onClick={() => setActiveQuestionId(suggestion.questionId)}
                 >
                   Xử lý đề xuất
@@ -236,7 +254,7 @@ export function StudyTopicSuggestionsPanel({
                         className="mt-1 min-h-20 w-full rounded-lg border p-2 font-normal"
                         maxLength={2000}
                         value={rejectionNote}
-                        disabled={busy}
+                        disabled={busy || disabled}
                         placeholder="Nêu lý do chủ đề chưa phù hợp để lần sau giáo viên dễ đối chiếu"
                         onChange={(event) =>
                           setRejectionNotes((current) => ({
@@ -252,7 +270,7 @@ export function StudyTopicSuggestionsPanel({
                       <>
                         <Button
                           size="sm"
-                          disabled={busy || !name.trim()}
+                          disabled={busy || disabled || !name.trim()}
                           onClick={() =>
                             void run(
                               targetKey,
@@ -283,7 +301,7 @@ export function StudyTopicSuggestionsPanel({
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={busy}
+                          disabled={busy || disabled}
                           onClick={() =>
                             setRejectingQuestionId(suggestion.questionId)
                           }
@@ -295,7 +313,7 @@ export function StudyTopicSuggestionsPanel({
                       <Button
                         size="sm"
                         variant="danger"
-                        disabled={busy || rejectionNote.trim().length < 3}
+                        disabled={busy || disabled || rejectionNote.trim().length < 3}
                         onClick={() =>
                           void run(
                             targetKey,
@@ -322,7 +340,7 @@ export function StudyTopicSuggestionsPanel({
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy}
+                      disabled={busy || disabled}
                       onClick={() => {
                         setActiveQuestionId("");
                         setRejectingQuestionId("");
