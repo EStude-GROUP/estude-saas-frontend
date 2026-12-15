@@ -274,7 +274,7 @@ export function LearningSupportGroupPanel({
       setTitle(`Ôn tập ${chosenObjective.title}`);
       setSummary(chosenObjective.granularity === "MATERIAL"
         ? `Ôn theo ${Object.values(proposed).reduce((sum, item) => sum + item.matchedCount, 0)} câu sai đã đối chiếu với ${chosenObjective.title} cho ${selectedIds.length} học sinh. Mỗi học sinh đọc đúng mục và làm bài luyện riêng; căn cứ chi tiết nằm trong hồ sơ cá nhân.`
-        : `AI đề xuất cho ${selectedIds.length} học sinh cùng cần củng cố ${chosenObjective.title}.${
+        : `Đề xuất cho ${selectedIds.length} học sinh cùng cần củng cố ${chosenObjective.title}.${
             evidence.length ? ` Căn cứ: ${evidence.join(" ")}` : ""
           }`);
       setCriteria(chosenObjective.granularity === "MATERIAL"
@@ -401,6 +401,29 @@ export function LearningSupportGroupPanel({
     ).values(),
   ];
 
+  async function publishSavedCohort(cohortId: string) {
+    if (busy) return;
+    setBusy(true);
+    setPlansError("");
+    try {
+      const result = await learningPlanService.publishCohort(cohortId);
+      if (created?.cohortId === cohortId) setDelivery(result);
+      const published = new Set(result.published);
+      setPlans((current) => current.map((plan) =>
+        published.has(plan.id) && plan.status === "DRAFT"
+          ? { ...plan, status: "ASSIGNED" }
+          : plan,
+      ));
+      if (result.failed.length) {
+        setPlansError(result.failed.map((item) => item.reason).join(" · "));
+      }
+    } catch (cause) {
+      setPlansError(cause instanceof Error ? cause.message : "Không thể giao các lộ trình nháp");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -479,7 +502,7 @@ export function LearningSupportGroupPanel({
           {hasMaterial ? (
             <details className="mt-4 rounded-xl border border-blue-200 bg-blue-50/30 p-4">
               <summary className="cursor-pointer font-bold text-brand-800">
-                AI đề xuất lộ trình cho nhóm đã chọn
+                Đề xuất lộ trình cho nhóm đã chọn
               </summary>
               <p className="mt-2 text-sm text-slate-600">
                 Chọn chủ đề để giao tài liệu, bài luyện và đánh giá lại; hoặc
@@ -538,7 +561,7 @@ export function LearningSupportGroupPanel({
                   >
                     {busy ? chosenObjective?.granularity === "MATERIAL"
                       ? `Đang phân tích học sinh ${Math.min(preparationProgress + 1, selectedIds.length)}/${selectedIds.length}...`
-                      : "AI đang tạo đề xuất..." : "Tạo đề xuất bằng AI"}
+                      : "Đang chuẩn bị bài luyện..." : chosenObjective?.granularity === "MATERIAL" ? "Tạo đề xuất bằng AI" : "Tạo đề xuất lộ trình"}
                   </Button>
                 </div>
               </div>
@@ -559,7 +582,7 @@ export function LearningSupportGroupPanel({
                     role="status"
                     className="mt-4 rounded-lg border border-blue-200 bg-white p-3 text-sm text-blue-800"
                   >
-                    Đây là bản AI đề xuất xem trước, chưa phải lộ trình đã tạo.
+                    Đây là bản đề xuất xem trước, chưa phải lộ trình đã tạo.
                     Giáo viên có thể chỉnh sửa rồi duyệt để giao cho nhóm.
                   </p>
                   {chosenObjective?.granularity === "MATERIAL" ? (
@@ -646,7 +669,7 @@ export function LearningSupportGroupPanel({
                   {error}
                 </p>
               ) : null}
-              {proposalReady ? (
+              {proposalReady && !created ? (
                 <Button
                   className="mt-4"
                   disabled={!canSave}
@@ -660,10 +683,10 @@ export function LearningSupportGroupPanel({
               {created ? (
                 <div
                   role="status"
-                  className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+                  className={`mt-4 rounded-lg border p-3 text-sm ${delivery?.failed.length ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
                 >
                   <p className="font-bold">
-                    Đã tạo {created.plans.length} hồ sơ lộ trình cho nhóm.
+                    Đã lưu {created.plans.length} lộ trình cho nhóm.
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {created.plans.map((plan) => (
@@ -737,7 +760,7 @@ export function LearningSupportGroupPanel({
         <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-4 sm:px-5">
         {!cohorts.length && proposalReady ? (
           <p className="text-xs text-slate-500">
-            Bản AI đề xuất phía trên chỉ là bản xem trước. Lộ trình sẽ xuất hiện
+            Bản đề xuất phía trên chỉ là bản xem trước. Lộ trình sẽ xuất hiện
             ở đây sau khi giáo viên bấm “Duyệt và giao”.
           </p>
         ) : null}
@@ -789,13 +812,20 @@ export function LearningSupportGroupPanel({
                         </p>
                       </div>
                     </div>
-                    <Link
-                      href={`/teacher/cohorts/${encodeURIComponent(cohortId)}`}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-brand-700 transition hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-100"
-                    >
-                      <Eye className="size-4" />
-                      Xem chi tiết
-                    </Link>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {draftCount ? (
+                        <Button size="sm" disabled={busy} onClick={() => void publishSavedCohort(cohortId)}>
+                          {busy ? "Đang giao..." : `Giao ${draftCount} bản nháp`}
+                        </Button>
+                      ) : null}
+                      <Link
+                        href={`/teacher/cohorts/${encodeURIComponent(cohortId)}`}
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-brand-700 transition hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-4 focus:ring-blue-100"
+                      >
+                        <Eye className="size-4" />
+                        Xem chi tiết
+                      </Link>
+                    </div>
                   </div>
                 </article>
               );

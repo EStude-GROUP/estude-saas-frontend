@@ -36,6 +36,7 @@ async function render(
     },
   ],
   reportMaterialAvailable = hasMaterial,
+  options = {},
 ) {
   const calls = [];
   const suggestionCalls = [];
@@ -92,7 +93,7 @@ async function render(
               topicNames: ["Chủ đề A"],
             }] : []),
           ],
-          listForScope: async () => [],
+          listForScope: async () => options.plans ?? [],
           prepareMaterial: async (examId, studentId, materialId) => ({
             analysisId: `analysis-${studentId}`,
             practiceSetId: `practice-${studentId}`,
@@ -131,6 +132,7 @@ async function render(
           },
           publishCohort: async (cohortId) => {
             calls.push({ cohortId });
+            if (options.publish) return options.publish(cohortId, calls.filter((item) => item.cohortId).length);
             return {
               cohortId,
               published: ["plan-s1", "plan-s2"],
@@ -200,7 +202,7 @@ test("groups at-risk students by topic and creates one cohort draft for the sele
   });
   const suggest = page.renderer.root
     .findAllByType("button")
-    .find((item) => visibleText(item) === "Tạo đề xuất bằng AI");
+    .find((item) => visibleText(item) === "Tạo đề xuất lộ trình");
   assert.equal(suggest.props.disabled, false);
   await act(async () => {
     await suggest.props.onClick();
@@ -232,7 +234,7 @@ test("groups at-risk students by topic and creates one cohort draft for the sele
         objectiveId: "objective",
         title: "Ôn tập nhóm A",
         summary:
-          "AI đề xuất cho 2 học sinh cùng cần củng cố Chủ đề A. Căn cứ: Cần củng cố Chủ đề A Bằng chứng của s1 Bằng chứng của s2",
+          "Đề xuất cho 2 học sinh cùng cần củng cố Chủ đề A. Căn cứ: Cần củng cố Chủ đề A Bằng chứng của s1 Bằng chứng của s2",
         successCriteria: "Đạt bài đánh giá lại",
         targetAccuracyPercent: 70,
         dueAt: undefined,
@@ -266,7 +268,7 @@ test("shows exam risk groups but no plan composer without attached material", as
   assert.doesNotMatch(page.text(), /Chủ đề A/);
   assert.match(page.text(), /Đã chọn 2\/2 học sinh/);
   assert.match(page.text(), /chỉ theo dõi nguy cơ từ bài kiểm tra/);
-  assert.doesNotMatch(page.text(), /AI đề xuất lộ trình cho nhóm đã chọn/);
+  assert.doesNotMatch(page.text(), /Đề xuất lộ trình cho nhóm đã chọn/);
 });
 
 test("offers the subject material when questions have no topic", async (t) => {
@@ -313,8 +315,35 @@ test("offers the subject material when questions have no topic", async (t) => {
 
 test("shows material choices even when the cached report still says no material", async (t) => {
   const page = await render(t, true, [], false);
-  assert.match(page.text(), /AI đề xuất lộ trình cho nhóm đã chọn/);
+  assert.match(page.text(), /Đề xuất lộ trình cho nhóm đã chọn/);
   assert.deepEqual(page.renderer.root.findByType("custom-select").props.options, [
     { value: "material-objective", label: "Tài liệu · Chủ đề A · Tài liệu A.pdf" },
   ]);
+});
+
+test('failed delivery keeps one set of drafts and retries the saved cohort without creating duplicates', async (t) => {
+  const page = await render(t, true, undefined, true, {
+    publish: async (cohortId, count) => count === 1
+      ? { cohortId, published: [], failed: ['s1', 's2'].map(studentId => ({ planId: `plan-${studentId}`, studentId, reason: 'Chưa có bộ câu cá nhân đúng mục tiêu' })) }
+      : { cohortId, published: ['plan-s1', 'plan-s2'], failed: [] },
+  });
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Tạo đề xuất lộ trình').props.onClick(); });
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item).includes('Duyệt và giao cho')).props.onClick(); });
+  assert.match(page.text(), /Đã giao 0 lộ trình/);
+  assert.equal(page.renderer.root.findAllByProps({ role: 'status' }).find(item => visibleText(item).includes('Đã lưu')).props.className.includes('bg-amber-50'), true);
+  assert.equal(page.renderer.root.findAllByType('button').some(item => visibleText(item).includes('Duyệt và giao cho')), false);
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Giao 2 bản nháp').props.onClick(); });
+  assert.equal(page.calls.filter(item => item.input).length, 1);
+  assert.deepEqual(page.calls.filter(item => item.cohortId), [{ cohortId: 'cohort' }, { cohortId: 'cohort' }]);
+  assert.match(page.text(), /Đã giao 2 lộ trình/);
+  assert.match(page.text(), /0 bản nháp · 2 đã giao/);
+});
+
+test('drafts saved before a reload can be delivered without creating another cohort', async (t) => {
+  const page = await render(t, true, undefined, true, {
+    plans: ['s1', 's2'].map(studentId => ({ id: `plan-${studentId}`, cohortId: 'old-cohort', studentId, status: 'DRAFT', title: 'Lộ trình đã lưu', createdAt: '2026-12-15T12:00:00Z' })),
+  });
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Giao 2 bản nháp').props.onClick(); });
+  assert.deepEqual(page.calls, [{ cohortId: 'old-cohort' }]);
+  assert.match(page.text(), /0 bản nháp · 2 đã giao/);
 });
