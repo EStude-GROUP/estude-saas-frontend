@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Copy,
   LoaderCircle,
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Checkbox } from "@/components/ui/form-control";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
 import { useConfirmation } from "@/components/ui/use-confirmation";
+import { Modal } from "@/components/ui/modal";
 
 interface Group {
   id: string;
@@ -71,15 +72,16 @@ export function PermissionsPanel() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [groupSearch, setGroupSearch] = useState("");
-  const [featureSearch, setFeatureSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [tab, setTab] = useState<"matrix" | "accounts" | "history">("matrix");
+  const [tab, setTab] = useState<"matrix" | "accounts">("matrix");
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [selected, setSelected] = useState<Account | null>(null);
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [creationDraft, setCreationDraft] = useState<Group | null>(null);
+  const [creationError, setCreationError] = useState("");
+  const saving = useRef(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -143,33 +145,37 @@ export function PermissionsPanel() {
       return;
     setDraft({ ...group, permissions: [...group.permissions] });
     setDirty(false);
+    setError("");
     setNotice("");
   }
-  function toggle(
-    feature: Catalog["features"][number],
-    action: string,
-    checked: boolean,
-  ) {
-    const next = new Set(draft.permissions);
-    const key = `${feature.key}.${action}`;
-    if (checked) {
-      next.add(key);
-      if (feature.actions.includes("read")) next.add(`${feature.key}.read`);
-    } else if (action === "read")
-      feature.actions.forEach((item) => next.delete(`${feature.key}.${item}`));
-    else next.delete(key);
-    setDraft({ ...draft, permissions: [...next] });
-    setDirty(true);
+  async function beginCreation(group = emptyGroup()) {
+    if (busy || !writable) return;
+    if (dirty && !(await confirm({
+      title: "Bỏ thay đổi chưa lưu",
+      message: "Bỏ các thay đổi chưa lưu của nhóm hiện tại để tạo nhóm mới?",
+      confirmLabel: "Bỏ thay đổi",
+      tone: "danger",
+    }))) return;
+    if (dirty) {
+      setDraft(snapshot?.policy.groups.find((item) => item.id === draft.id) ?? emptyGroup());
+      setDirty(false);
+    }
+    setCreationDraft({ ...group, permissions: [...group.permissions] });
+    setCreationError("");
+    setNotice("");
   }
   async function mutate(
     path: string,
     method: string,
     data: Record<string, unknown>,
   ) {
-    if (!snapshot || busy) return;
+    if (!snapshot || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError("");
+    setCreationError("");
     setNotice("");
+    const creatingGroup = path === "/permissions/groups" && !data.id;
     try {
       const result = await authenticatedRequest<Snapshot>(path, {
         method,
@@ -179,50 +185,65 @@ export function PermissionsPanel() {
       setDirty(false);
       const saved = result.policy.groups.find(
         (group) =>
-          group.id === draft.id ||
-          (!draft.id && group.name === draft.name.trim()),
+          (!creatingGroup && group.id === (data.id ?? draft.id)) ||
+          (creatingGroup && group.name === String(data.name).trim()),
       );
       if (saved) setDraft(saved);
       else setDraft(result.policy.groups[0] ?? emptyGroup());
+      if (creatingGroup) {
+        setGroupSearch("");
+        setCreationDraft(null);
+      }
       const delivery = result.automaticNotification;
+      const savedMessage = creatingGroup
+        ? `Đã tạo nhóm quyền “${saved?.name ?? String(data.name).trim()}”.`
+        : "Đã lưu thay đổi.";
       setNotice(
         delivery?.delivered === false
-          ? "Đã lưu quyền, nhưng thông báo tự động chưa thể gửi. Hệ thống đã ghi nhận sự cố để kiểm tra."
+          ? `${savedMessage} Thông báo tự động chưa thể gửi. Hệ thống đã ghi nhận sự cố để kiểm tra.`
           : delivery?.recipientCount
-            ? `Đã lưu và tự động thông báo đến ${delivery.recipientCount} tài khoản bị ảnh hưởng.`
-            : "Đã lưu thay đổi. Không có tài khoản nào bị thay đổi quyền tính năng nên không phát sinh thông báo.",
+            ? `${savedMessage} Đã tự động thông báo đến ${delivery.recipientCount} tài khoản bị ảnh hưởng.`
+            : creatingGroup
+              ? savedMessage
+              : `${savedMessage} Không có tài khoản nào bị thay đổi quyền tính năng nên không phát sinh thông báo.`,
       );
       await refresh();
     } catch (cause) {
-      setError(
+      (creatingGroup ? setCreationError : setError)(
         cause instanceof Error ? cause.message : "Không thể lưu cấu hình",
       );
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
 
-  const features = (catalog?.features ?? []).filter(
-    (feature) =>
-      (!category || feature.category === category) &&
-      feature.name
-        .toLocaleLowerCase("vi")
-        .includes(featureSearch.toLocaleLowerCase("vi")),
-  );
-  const actions = Object.keys(catalog?.actions ?? {});
   const groups = snapshot?.policy.groups ?? [];
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <div>
-          <h1 className="text-xl font-extrabold text-brand-700">
-            Phân quyền động
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Nhóm quyền theo module và thao tác. Phạm vi lớp học, chủ sở hữu và
-            liên kết học sinh vẫn được kiểm tra.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Quản lý phân quyền"
+        >
+          {(
+            [
+              ["matrix", "Nhóm quyền / Ma trận"],
+              ...(writable ? [["accounts", "Gán cho tài khoản"]] : []),
+            ] as [typeof tab, string][]
+          ).map(([value, label]) => (
+            <Button variant="plain" type="submit"
+              key={value}
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === value ? "bg-brand-600 text-white" : "bg-white text-slate-600"}`}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
         <Button
           variant="outline"
@@ -243,29 +264,6 @@ export function PermissionsPanel() {
           <RefreshCw className="size-4" />
           Tải lại
         </Button>
-      </div>
-      <div
-        className="flex gap-2"
-        role="tablist"
-        aria-label="Quản lý phân quyền"
-      >
-        {(
-          [
-            ["matrix", "Nhóm quyền / Ma trận"],
-            ...(writable ? [["accounts", "Gán cho tài khoản"]] : []),
-            ["history", "Lịch sử"],
-          ] as [typeof tab, string][]
-        ).map(([value, label]) => (
-          <Button variant="plain" type="submit"
-            key={value}
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === value ? "bg-brand-600 text-white" : "bg-white text-slate-600"}`}
-          >
-            {label}
-          </Button>
-        ))}
       </div>
       {error && (
         <p
@@ -332,13 +330,13 @@ export function PermissionsPanel() {
               permission="authorization.manage"
               className="w-full"
               disabled={busy}
-              onClick={() => choose(emptyGroup())}
+              onClick={() => void beginCreation()}
             >
               <Plus className="size-4" />
               Tạo nhóm quyền
             </Button>
           </aside>
-          <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+          {draft.id ? <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
                 label="Tên nhóm quyền"
@@ -384,13 +382,12 @@ export function PermissionsPanel() {
                 variant="outline"
                 disabled={busy || !draft.id}
                 onClick={() => {
-                  choose({
+                  void beginCreation({
                     ...draft,
                     id: "",
                     defaultFor: undefined,
                     name: `${draft.name} (bản sao)`,
                   });
-                  setDirty(true);
                 }}
               >
                 <Copy className="size-4" />
@@ -422,79 +419,18 @@ export function PermissionsPanel() {
                 </Button>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="plain" type="submit"
-                className={`rounded-lg px-3 py-2 text-sm ${!category ? "bg-brand-600 text-white" : "bg-slate-50"}`}
-                onClick={() => setCategory("")}
-              >
-                Tất cả module
-              </Button>
-              {[
-                ...new Set(catalog.features.map((feature) => feature.category)),
-              ].map((name) => (
-                <Button variant="plain" type="submit"
-                  key={name}
-                  onClick={() => setCategory(name)}
-                  className={`rounded-lg px-3 py-2 text-sm ${category === name ? "bg-brand-600 text-white" : "bg-slate-50"}`}
-                >
-                  {name}
-                </Button>
-              ))}
-            </div>
-            <Input
-              containerClassName="search-field"
-              aria-label="Tìm chức năng"
-              placeholder="Tìm chức năng..."
-              value={featureSearch}
-              onChange={(event) => setFeatureSearch(event.target.value)}
+            <PermissionMatrix
+              catalog={catalog}
+              permissions={draft.permissions}
+              disabled={!writable || busy}
+              onChange={(permissions) => {
+                setDraft({ ...draft, permissions });
+                setDirty(true);
+              }}
             />
-            <div className="max-h-[55vh] overflow-auto rounded-lg border border-slate-200">
-              <table className="w-full border-collapse text-sm">
-                <thead className="sticky top-0 z-10 bg-blue-50">
-                  <tr>
-                    <th className="min-w-64 p-3 text-left">Chức năng</th>
-                    {actions.map((action) => (
-                      <th
-                        key={action}
-                        className="min-w-24 p-3 text-center text-xs text-brand-700"
-                      >
-                        {catalog.actions[action]}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {features.map((feature) => (
-                    <tr key={feature.key} className="border-t border-slate-100">
-                      <td className="p-3 font-semibold">{feature.name}</td>
-                      {actions.map((action) => (
-                        <td key={action} className="p-3 text-center">
-                          {feature.actions.includes(action) ? (
-                            <Checkbox
-                              type="checkbox"
-                              aria-label={`${feature.name}: ${catalog.actions[action]}`}
-                              className="size-4 accent-brand-600"
-                              checked={draft.permissions.includes(
-                                `${feature.key}.${action}`,
-                              )}
-                              disabled={!writable || busy}
-                              onChange={(event) =>
-                                toggle(feature, action, event.target.checked)
-                              }
-                            />
-                          ) : (
-                            <span className="text-slate-300">—</span>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          </div> : <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">Chưa có nhóm quyền. Bấm “Tạo nhóm quyền” để thêm nhóm mới.</p>}
         </div>
-      ) : tab === "accounts" ? (
+      ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <DebouncedSearchInput
@@ -599,23 +535,170 @@ export function PermissionsPanel() {
             )}
           </div>
         </div>
-      ) : (
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-          <p className="mb-3 text-sm text-slate-500">
-            100 thay đổi gần nhất · Phiên bản {snapshot.revision}
-          </p>
-          {[...snapshot.policy.history].reverse().map((item, index) => (
-            <div key={index} className="border-b border-slate-100 py-3 text-sm">
-              <span className="font-bold">{item.actorName}</span> ·{" "}
-              {item.action}
-              <span className="mt-1 block text-xs text-slate-400">
-                {new Date(item.at).toLocaleString("vi-VN")}
-              </span>
+      )}
+      {creationDraft && catalog && (
+        <Modal
+          open
+          title="Tạo nhóm quyền"
+          description="Nhập thông tin nhóm và chọn các quyền được phép sử dụng."
+          width="min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-6xl"
+          bodyClassName="min-w-0 max-h-[65dvh] overflow-y-auto"
+          onClose={() => { if (!saving.current) setCreationDraft(null); }}
+          footer={<>
+            <Button variant="outline" disabled={busy} onClick={() => setCreationDraft(null)}>Hủy</Button>
+            <Button
+              permission="authorization.manage"
+              type="submit"
+              form="permission-group-create"
+              disabled={busy || creationDraft.name.trim().length < 2 || !creationDraft.category.trim()}
+            >
+              <Plus className="size-4" />
+              {busy ? "Đang tạo..." : "Tạo nhóm quyền"}
+            </Button>
+          </>}
+        >
+          <form id="permission-group-create" className="space-y-4" onSubmit={(event) => {
+            event.preventDefault();
+            if (!writable || creationDraft.name.trim().length < 2 || !creationDraft.category.trim()) return;
+            void mutate("/permissions/groups", "POST", {
+              name: creationDraft.name.trim(),
+              category: creationDraft.category.trim(),
+              permissions: creationDraft.permissions,
+            });
+          }}>
+            {creationError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{creationError}</p>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Tên nhóm quyền"
+                placeholder="Ví dụ: Giáo vụ"
+                hint="Tên nhóm cần ít nhất 2 ký tự."
+                autoFocus
+                required
+                minLength={2}
+                maxLength={100}
+                disabled={busy}
+                value={creationDraft.name}
+                onChange={(event) => setCreationDraft({ ...creationDraft, name: event.target.value })}
+              />
+              <Input
+                label="Nhóm module / phân loại"
+                required
+                maxLength={100}
+                disabled={busy}
+                value={creationDraft.category}
+                onChange={(event) => setCreationDraft({ ...creationDraft, category: event.target.value })}
+              />
             </div>
-          ))}
-        </div>
+            <PermissionMatrix
+              catalog={catalog}
+              permissions={creationDraft.permissions}
+              disabled={busy}
+              onChange={(permissions) => setCreationDraft({ ...creationDraft, permissions })}
+            />
+          </form>
+        </Modal>
       )}
       {confirmDialog}
     </section>
   );
+}
+
+
+function PermissionMatrix({ catalog, permissions, disabled, onChange }: {
+  catalog: Catalog;
+  permissions: string[];
+  disabled: boolean;
+  onChange: (permissions: string[]) => void;
+}) {
+  const [category, setCategory] = useState("");
+  const [featureSearch, setFeatureSearch] = useState("");
+  const features = catalog.features.filter((feature) =>
+    (!category || feature.category === category) &&
+    feature.name.toLocaleLowerCase("vi").includes(featureSearch.toLocaleLowerCase("vi")),
+  );
+  const actions = Object.keys(catalog.actions);
+  function toggle(feature: Catalog["features"][number], action: string, checked: boolean) {
+    const next = new Set(permissions);
+    const key = `${feature.key}.${action}`;
+    if (checked) {
+      next.add(key);
+      if (feature.actions.includes("read")) next.add(`${feature.key}.read`);
+    } else if (action === "read") {
+      feature.actions.forEach((item) => next.delete(`${feature.key}.${item}`));
+    } else next.delete(key);
+    onChange([...next]);
+  }
+  return <div className="min-w-0 space-y-4">
+    <div className="flex flex-wrap gap-2">
+      <Button variant="plain" type="button"
+        className={`rounded-lg px-3 py-2 text-sm ${!category ? "bg-brand-600 text-white" : "bg-slate-50"}`}
+        onClick={() => setCategory("")}
+      >
+        Tất cả module
+      </Button>
+      {[
+        ...new Set(catalog.features.map((feature) => feature.category)),
+      ].map((name) => (
+        <Button variant="plain" type="button"
+          key={name}
+          onClick={() => setCategory(name)}
+          className={`rounded-lg px-3 py-2 text-sm ${category === name ? "bg-brand-600 text-white" : "bg-slate-50"}`}
+        >
+          {name}
+        </Button>
+      ))}
+    </div>
+    <Input
+      containerClassName="search-field"
+      aria-label="Tìm chức năng"
+      placeholder="Tìm chức năng..."
+      value={featureSearch}
+      onChange={(event) => setFeatureSearch(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+    />
+    <div className="max-h-[55vh] overflow-auto rounded-lg border border-slate-200">
+      <table className="w-full border-collapse text-sm">
+        <thead className="sticky top-0 z-10 bg-blue-50">
+          <tr>
+            <th className="min-w-64 p-3 text-left">Chức năng</th>
+            {actions.map((action) => (
+              <th
+                key={action}
+                className="min-w-24 p-3 text-center text-xs text-brand-700"
+              >
+                {catalog.actions[action]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {features.map((feature) => (
+            <tr key={feature.key} className="border-t border-slate-100">
+              <td className="p-3 font-semibold">{feature.name}</td>
+              {actions.map((action) => (
+                <td key={action} className="p-3 text-center">
+                  {feature.actions.includes(action) ? (
+                    <Checkbox
+                      type="checkbox"
+                      aria-label={`${feature.name}: ${catalog.actions[action]}`}
+                      className="size-4 accent-brand-600"
+                      checked={permissions.includes(
+                        `${feature.key}.${action}`,
+                      )}
+                      disabled={disabled}
+                      onChange={(event) =>
+                        toggle(feature, action, event.target.checked)
+                      }
+                    />
+                  ) : (
+                    <span className="text-slate-300">—</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>;
 }

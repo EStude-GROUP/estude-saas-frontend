@@ -2,6 +2,23 @@
 
 Frontend Next.js cho luồng đăng ký, đăng nhập và trang tổng quan EStude.
 
+Trang Liên kết phụ huynh mặc định hiển thị liên kết đang hiệu lực. Chọn bộ lọc
+Đã hủy hoặc Tất cả trạng thái để tra cứu liên kết đã hủy; khi xem tất cả, các
+liên kết đã hủy nằm cuối danh sách. Form tạo kiểm tra liên kết khi chọn phụ
+huynh, khóa học sinh đã liên kết/chờ duyệt và thông báo trước khi liên kết lại.
+Nếu phát sinh trùng khi gửi, form giữ mở để xử lý các lựa chọn còn lại.
+
+Danh sách học sinh trong màn xem/chỉnh sửa môn học theo lớp có tìm kiếm tên
+(có dấu hoặc không dấu) và tên tài khoản; bấm dòng để mở hồ sơ học sinh.
+Form thêm môn cho lớp kiểm tra trùng lớp–môn–học kỳ trước khi cho thêm, hiển
+thị giáo viên đã được phân công và chặn tiếp tục nếu kiểm tra chưa thành công.
+
+Trang phân quyền mở popup riêng khi tạo hoặc nhân bản nhóm: nhập tên, phân
+loại và chọn quyền trước khi lưu. Lỗi lưu hiển thị trong popup để có thể thử
+lại; tạo thành công sẽ chọn nhóm vừa thêm. Trang không còn khối tiêu đề lặp
+hoặc tab lịch sử riêng. Nhật ký thao tác chung hiển thị các mã hiện có bằng
+tiếng Việt.
+
 ## DNS tự động và Cloudflare proxy
 
 Hostname mới dùng dạng `admin-ten-truong.estude.io.vn` (teacher/student/parent tương tự).

@@ -8,6 +8,7 @@ import { gradebookService } from "@/lib/gradebook-api";
 import type { CourseMembers, CourseOffering } from "@/lib/course-offering-api";
 import type { ClassRoster } from "@/types/assessment";
 import type { GradebookView } from "@/types/gradebook";
+import { CourseStudentTable } from "./course-student-table";
 
 export function CourseOfferingDetails({ course, members, roster, subjectName, className, yearName, termName, statusLabel }: {
   course: CourseOffering;
@@ -60,7 +61,7 @@ export function CourseOfferingDetails({ course, members, roster, subjectName, cl
     </section>
     <section className="border-t border-slate-100 pt-4" aria-label="Học sinh"><h3 className="font-bold text-slate-900">Học sinh ({students.length})</h3>
       {course.status === "DRAFT" && course.enrollmentMode === "CLASS_ROSTER" && <p className="mt-1 text-xs text-slate-500">Danh sách học sinh hiện tại của lớp, sẽ được ghi danh khi bắt đầu giảng dạy.</p>}
-      {students.length ? <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-sm">{students.map((student) => <li key={student.id} className="rounded-lg border border-slate-100 p-2">{student.name}<span className="ml-2 text-xs text-slate-500">{student.account}</span></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa có học sinh.</p>}
+      <div className="mt-3"><CourseStudentTable students={students} /></div>
     </section>
   </div>;
 }

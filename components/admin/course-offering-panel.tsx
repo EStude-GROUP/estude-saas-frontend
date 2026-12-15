@@ -203,18 +203,27 @@ export function CourseOfferingPanel() {
     return () => { active = false; };
   }, [selected, selectedMode]);
 
-  const [alreadyAdded, setAlreadyAdded] = useState(false);
+  const [createCheckVersion, setCreateCheckVersion] = useState(0);
+  const [createCheck, setCreateCheck] = useState<{ scope: string; status: "loading" | "ready" | "error"; exists: boolean; course: CourseOffering | null }>({ scope: "", status: "loading", exists: false, course: null });
+  const createScope = `${termId}:${classId}:${subjectId}`;
   useEffect(() => {
-    setAlreadyAdded(false);
     if (!createOpen || !termId || !classId || !subjectId) return;
     let active = true;
+    setCreateCheck({ scope: createScope, status: "loading", exists: false, course: null });
     courseOfferingApi.page({ termId, classId, subjectId }, 0, 1)
-      .then((result) => { if (active) setAlreadyAdded(result.total > 0); })
-      .catch(() => undefined);
+      .then((result) => { if (active) setCreateCheck({ scope: createScope, status: "ready", exists: result.total > 0, course: result.items[0] ?? null }); })
+      .catch(() => { if (active) setCreateCheck({ scope: createScope, status: "error", exists: false, course: null }); });
     return () => { active = false; };
-  }, [createOpen, termId, classId, subjectId]);
+  }, [createOpen, termId, classId, subjectId, createScope, createCheckVersion]);
+  const createChecked = createCheck.scope === createScope && createCheck.status === "ready";
+  const alreadyAdded = createChecked && createCheck.exists;
+  const createCheckFailed = createCheck.scope === createScope && createCheck.status === "error";
+  const existingTeachers = createChecked ? (createCheck.course?.activeTeachers ?? []).map((assignment) => teachers.find((teacher) => teacher.id === assignment.teacherId)?.fullName).filter(Boolean).join(", ") : "";
+  const createSubjectName = subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name || "đã chọn";
+  const createClassName = classes.find((row) => row.id === classId)?.name || "đã chọn";
+  const createTermName = terms.find((row) => row.id === termId)?.name || "học kỳ đã chọn";
   const policyValid = validGradePolicy(createPolicy);
-  const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && !alreadyAdded && policyValid;
+  const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && createChecked && !alreadyAdded && policyValid;
   const defaultCreateTitle = [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ");
 
   function openCreate() {
@@ -222,6 +231,7 @@ export function CourseOfferingPanel() {
     setCreateTitle("");
     setCreateTeacherId("");
     setCreatePolicy(defaultGradePolicy);
+    setCreateCheck({ scope: "", status: "loading", exists: false, course: null });
     setCreateOpen(true);
   }
 
@@ -243,7 +253,7 @@ export function CourseOfferingPanel() {
       refresh();
       setCreateOpen(false);
       setMessage("Đã thêm môn học cho lớp");
-    } catch (cause) { setCreateError(errorText(cause)); }
+    } catch (cause) { setCreateError(errorText(cause)); setCreateCheckVersion((version) => version + 1); }
     finally { setBusy(false); }
   }
 
@@ -304,7 +314,7 @@ export function CourseOfferingPanel() {
  defineToolbarFilter({ id: "status", label: "Trạng thái", width: 180, active: Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={statusFilterOptions} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo trạng thái" onValueChange={onChange} />) })
  ]}
 
- actions={<div className="flex shrink-0 flex-wrap justify-end gap-2"><ExportExcelButton permission="course_offerings.read" path={() => courseExportPath(filter)} filename="mon-hoc-theo-lop.xlsx" /><Button permission="course_offerings.assign" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setTeacherImportOpen(true)}><Upload className="size-4" />Import phân công</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setCopyOpen(true)}><Copy className="size-4" />Sao chép học kỳ</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setImportOpen(true)}><Upload className="size-4" />Import Excel</Button><Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button></div>}
+ actions={<div className="flex min-w-0 max-w-full shrink-0 flex-wrap justify-end gap-2"><ExportExcelButton permission="course_offerings.read" path={() => courseExportPath(filter)} filename="mon-hoc-theo-lop.xlsx" /><Button permission="course_offerings.assign" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setTeacherImportOpen(true)}><Upload className="size-4" />Import phân công</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setCopyOpen(true)}><Copy className="size-4" />Sao chép học kỳ</Button><Button permission="course_offerings.create" variant="outline" className="!h-[42px] !rounded-lg" disabled={busy} onClick={() => setImportOpen(true)}><Upload className="size-4" />Import Excel</Button><Button permission="course_offerings.create" className="!h-[42px] !rounded-lg" disabled={busy} onClick={openCreate}><Plus className="size-4" />Thêm môn cho lớp</Button></div>}
  />
     </div>
 
@@ -369,10 +379,14 @@ export function CourseOfferingPanel() {
         <CustomSelect label="Năm học" value={yearId} disabled={busy} options={years.map((year) => ({ value: year.id, label: year.name }))} onValueChange={setYearId} />
         <CustomSelect label="Học kỳ" value={termId} disabled={busy} options={yearTerms.map((term) => ({ value: term.id, label: `${term.name} · ${termStatusLabels[term.status] ?? term.status}` }))} onValueChange={setTermId} />
         <CustomSelect label="Lớp" value={classId} disabled={busy} searchable searchPlaceholder="Tìm lớp học..." options={yearClasses.map((schoolClass) => ({ value: schoolClass.id, label: schoolClass.name }))} onValueChange={setClassId} />
-        <CustomSelect label="Môn học" value={subjectId} disabled={busy} searchable searchPlaceholder="Tìm môn học..." options={activeSubjects.map((subject) => ({ value: subject.id, label: subject.vietnameseName || subject.name }))} onValueChange={setSubjectId} />
+        <CustomSelect label="Môn học" value={subjectId} disabled={busy} searchable searchPlaceholder="Tìm môn học..." options={activeSubjects.map((subject) => ({ value: subject.id, label: [subject.vietnameseName || subject.name, subject.code].filter(Boolean).join(" · ") }))} onValueChange={setSubjectId} />
       </fieldset>
       <p className="mt-3 text-sm text-slate-500">Môn học áp dụng cho toàn bộ học sinh trong lớp.</p>
-      {alreadyAdded && <p role="status" className="mt-3 text-sm text-amber-700">Môn này đã được thêm cho lớp trong học kỳ đã chọn.</p>}
+      {termId && classId && subjectId && !createChecked && !createCheckFailed && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang kiểm tra môn học và phân công giáo viên…</p>}
+      {createCheckFailed && <div role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">Không thể kiểm tra môn học đã có. Vui lòng thử lại trước khi thêm.<Button variant="ghost" size="sm" onClick={() => setCreateCheckVersion((version) => version + 1)}>Thử lại</Button></div>}
+      {alreadyAdded && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{existingTeachers
+        ? `Giáo viên ${existingTeachers} đã được gán dạy môn ${createSubjectName} của lớp ${createClassName} trong ${createTermName}. Không thể thêm trùng.`
+        : `Môn ${createSubjectName} đã được thêm cho lớp ${createClassName} trong ${createTermName}. Hãy chỉnh sửa môn học hiện có để phân công giáo viên.`}</p>}
       {!activeSubjects.length && <p className="mt-3 text-sm text-amber-700">Chưa có môn học hoạt động. <Link className="underline" href="/admin/subjects">Thêm môn học</Link> trước khi thêm môn cho lớp.</p>}
       <label className="mt-4 block text-sm font-bold text-slate-700">Tên hiển thị môn học
         <Input className="mt-2 w-full" value={createTitle} maxLength={120} placeholder={defaultCreateTitle || "Tự động theo môn, lớp và học kỳ"} disabled={busy} onChange={(event) => setCreateTitle(event.target.value)} />
@@ -380,7 +394,7 @@ export function CourseOfferingPanel() {
       <p className="mt-1 text-xs text-slate-500">Để trống để dùng tên tự động.</p>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
         <h3 className="font-bold text-slate-900">Giáo viên phụ trách</h3>
-        <CustomSelect className="mt-3" label="Giáo viên" value={createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
+        <CustomSelect className="mt-3" label="Giáo viên" value={alreadyAdded ? createCheck.course?.activeTeachers[0]?.teacherId ?? "" : createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy || !createChecked || alreadyAdded} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
         <p className="mt-2 text-xs text-slate-500">Mỗi lớp–môn có một giáo viên phụ trách. Có thể phân công sau, trước khi bắt đầu giảng dạy.</p>
       </section>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">

@@ -19,6 +19,7 @@ import type { User } from "@/types/auth";
 import type { ParentStudentLink, ParentStudentLinksPage, UsersPage } from "@/types/users";
 import type { SchoolClass } from "@/types/assessment";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
+import { isExistingParentLink, loadParentLinkStatuses, type ParentLinkStatuses } from "@/lib/parent-student-links";
 
 function errorMessage(error: unknown, fallback: string) {
   if (!(error instanceof ApiError)) return fallback;
@@ -48,12 +49,16 @@ function UserLookup({
   value,
   onChange,
   onSelect,
+  disabled = false,
+  optionState,
 }: {
   label: string;
   role: "PARENT" | "STUDENT";
   value: User | null;
   onChange: (user: User | null) => void;
   onSelect?: (user: User) => void;
+  disabled?: boolean;
+  optionState?: (user: User) => { disabled: boolean; hint: string };
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<User[]>([]);
@@ -63,7 +68,7 @@ function UserLookup({
   const lookupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || disabled) return;
 
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (!lookupRef.current?.contains(event.target as Node)) setOpen(false);
@@ -78,10 +83,10 @@ function UserLookup({
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open]);
+  }, [disabled, open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || disabled) return;
     const timer = window.setTimeout(async () => {
       const currentRequest = ++requestId.current;
       setLoading(true);
@@ -97,7 +102,7 @@ function UserLookup({
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [open, query, role]);
+  }, [disabled, open, query, role]);
 
   return (
     <div ref={lookupRef} className="relative">
@@ -105,24 +110,27 @@ function UserLookup({
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
         <Input
+          disabled={disabled}
           value={open ? query : value ? `${value.fullName} · ${value.accountName}` : ""}
           onFocus={() => { setOpen(true); setQuery(""); }}
           onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
           placeholder={`Tìm ${role === "PARENT" ? "phụ huynh" : "học sinh"} theo tên hoặc tài khoản`}
           className="h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-9 text-sm text-slate-800 outline-none transition focus:border-brand-400 focus:ring-4 focus:ring-blue-100"
         />
-        {value ? <Button variant="plain" type="button" aria-label={`Bỏ chọn ${label.toLowerCase()}`} onClick={() => { onChange(null); setQuery(""); setOpen(false); }} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</Button> : null}
+        {value ? <Button disabled={disabled} variant="plain" type="button" aria-label={`Bỏ chọn ${label.toLowerCase()}`} onClick={() => { onChange(null); setQuery(""); setOpen(false); }} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</Button> : null}
       </div>
-      {open ? (
+      {open && !disabled ? (
         <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
           {loading ? <p className="flex items-center gap-2 px-3 py-3 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" /> Đang tìm kiếm…</p> : null}
           {!loading && !results.length ? <p className="px-3 py-3 text-sm text-slate-500">Không tìm thấy tài khoản phù hợp.</p> : null}
-          {!loading && results.map((user) => (
-            <Button variant="plain" key={user.id} type="button" onClick={() => { if (onSelect) onSelect(user); else onChange(user); setOpen(false); setQuery(""); }} className="block w-full px-3 py-2.5 text-left hover:bg-blue-50">
+          {!loading && results.map((user) => {
+            const state = optionState?.(user);
+            return <Button variant="plain" key={user.id} type="button" disabled={state?.disabled} onClick={() => { if (state?.disabled) return; if (onSelect) onSelect(user); else onChange(user); setOpen(false); setQuery(""); }} className="block w-full px-3 py-2.5 text-left hover:bg-blue-50">
               <span className="block text-sm font-semibold text-slate-800">{user.fullName}</span>
               <span className="block text-xs text-slate-500">{user.accountName}{role === "STUDENT" ? ` · ${classLabel(user)}` : ""}</span>
-            </Button>
-          ))}
+              {state?.hint ? <span className="mt-1 block text-xs text-slate-600">{state.hint}</span> : null}
+            </Button>;
+          })}
         </div>
       ) : null}
     </div>
@@ -141,7 +149,7 @@ export function ParentStudentLinksPanel() {
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ACTIVE");
   const [classFilter, setClassFilter] = useState("");
   const [linkedDateRange, setLinkedDateRange] = useState({ from: "", to: "" });
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -149,6 +157,10 @@ export function ParentStudentLinksPanel() {
   const [error, setError] = useState("");
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState("");
+  const [linkCheckVersion, setLinkCheckVersion] = useState(0);
+  const [linkCheck, setLinkCheck] = useState<{ parentId: string; loading: boolean; error: string; statuses: ParentLinkStatuses }>({ parentId: "", loading: false, error: "", statuses: {} });
+  const submittingLink = useRef(false);
   const [removing, setRemoving] = useState<ParentStudentLink | null>(null);
   const [removingId, setRemovingId] = useState("");
   const [editing, setEditing] = useState<ParentStudentLink | null>(null);
@@ -180,27 +192,67 @@ export function ParentStudentLinksPanel() {
   useEffect(() => { void loadLinks(); }, [loadLinks]);
   useEffect(() => { void academicDataService.getClasses(undefined, true).then(setClasses).catch(() => setClasses([])); }, []);
 
+  useEffect(() => {
+    if (!linkModalOpen || !parent) return;
+    let current = true;
+    setLinkCheck({ parentId: parent.id, loading: true, error: "", statuses: {} });
+    void loadParentLinkStatuses(parent).then((statuses) => {
+      if (current) setLinkCheck({ parentId: parent.id, loading: false, error: "", statuses });
+    }).catch(() => {
+      if (current) setLinkCheck({ parentId: parent.id, loading: false, error: "Không thể kiểm tra liên kết. Vui lòng thử lại trước khi thêm.", statuses: {} });
+    });
+    return () => { current = false; };
+  }, [linkModalOpen, parent, linkCheckVersion]);
+
+  const linksChecked = Boolean(parent && linkCheck.parentId === parent.id && !linkCheck.loading && !linkCheck.error);
+  const duplicateStudents = linksChecked ? students.filter((student) => isExistingParentLink(linkCheck.statuses[student.id])) : [];
+  const restoredStudents = linksChecked ? students.filter((student) => linkCheck.statuses[student.id] === "REVOKED" || linkCheck.statuses[student.id] === "REJECTED") : [];
+  const canCreateLink = linksChecked && students.length > 0 && students.length <= 50 && !duplicateStudents.length;
+
+  function studentOptionState(student: User) {
+    const status = linkCheck.statuses[student.id];
+    if (status === "ACTIVE") return { disabled: true, hint: "Đã liên kết với phụ huynh này" };
+    if (status === "PENDING") return { disabled: true, hint: "Đang chờ duyệt với phụ huynh này" };
+    if (students.some((item) => item.id === student.id)) return { disabled: true, hint: "Đã chọn" };
+    if (students.length >= 50) return { disabled: true, hint: "Mỗi lần chọn tối đa 50 học sinh" };
+    return { disabled: false, hint: status === "REVOKED" ? "Đã hủy — thêm lại sẽ khôi phục liên kết cũ" : status === "REJECTED" ? "Đã từ chối — thêm lại sẽ gửi lại liên kết" : "" };
+  }
+
   async function createLink() {
-    if (!parent || !students.length) return;
+    if (!parent || !canCreateLink || submittingLink.current) return;
+    submittingLink.current = true;
     setLinking(true);
-    setError("");
+    setLinkError("");
     try {
       const result = await authenticatedRequest<{ createdStudentIds: string[]; duplicateStudentIds: string[]; status: "PENDING" | "ACTIVE" }>("/users/parent-student-links", {
         method: "POST",
         body: JSON.stringify({ parentId: parent.id, studentIds: students.map((student) => student.id), relationshipType }),
       });
       if (result.createdStudentIds.length) {
-        notify(result.status === "PENDING" ? `Đã gửi ${result.createdStudentIds.length} liên kết chờ duyệt` : `Đã tạo ${result.createdStudentIds.length} liên kết`, { key: "parent-student-link-created" });
+        const restored = restoredStudents.filter((student) => result.createdStudentIds.includes(student.id)).length;
+        const message = result.status === "PENDING"
+          ? `Đã gửi ${result.createdStudentIds.length} liên kết chờ duyệt${restored ? `, trong đó ${restored} liên kết được gửi lại` : ""}`
+          : `Đã liên kết ${result.createdStudentIds.length} học sinh${restored ? `, trong đó ${restored} liên kết được khôi phục` : ""}`;
+        notify(message, { key: "parent-student-link-created" });
+      }
+      if (result.duplicateStudentIds.length) {
+        setStudents((current) => current.filter((student) => !result.createdStudentIds.includes(student.id)));
+        setLinkCheckVersion((version) => version + 1);
+        setLinkError("Một số liên kết đã được tạo hoặc gửi duyệt trong lúc thao tác. Hãy bỏ chọn các học sinh bị trùng bên dưới.");
+        if (page === 1) await loadLinks();
+        else setPage(1);
+        return;
       }
       setLinkModalOpen(false);
       setParent(null);
       setStudents([]);
       if (page === 1) await loadLinks();
       else setPage(1);
-      if (result.duplicateStudentIds.length) setError(`${result.duplicateStudentIds.length} học sinh đã có liên kết đang hiệu lực hoặc chờ duyệt.`);
     } catch (cause) {
-      setError(errorMessage(cause, "Không thể tạo liên kết"));
+      setLinkError(errorMessage(cause, "Không thể tạo liên kết"));
+      setLinkCheckVersion((version) => version + 1);
     } finally {
+      submittingLink.current = false;
       setLinking(false);
     }
   }
@@ -277,7 +329,7 @@ export function ParentStudentLinksPanel() {
             placeholder="Tìm phụ huynh hoặc học sinh"
               />}
  filters={[
- defineToolbarFilter({ id: "status", label: "Trạng thái", width: 208, active: Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect className="w-full sm:w-52" value={value} onValueChange={onChange} options={[{ value: "", label: "Tất cả trạng thái" }, { value: "ACTIVE", label: "Đang hiệu lực" }, { value: "PENDING", label: "Chờ duyệt" }, { value: "REJECTED", label: "Từ chối" }, { value: "REVOKED", label: "Đã hủy" }]} ariaLabel="Lọc theo trạng thái" />) }),
+ defineToolbarFilter({ id: "status", label: "Trạng thái", width: 208, active: statusFilter !== "ACTIVE", value: String(statusFilter), defaultValue: "ACTIVE", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect className="w-full sm:w-52" value={value} onValueChange={onChange} options={[{ value: "", label: "Tất cả trạng thái" }, { value: "ACTIVE", label: "Đang hiệu lực" }, { value: "PENDING", label: "Chờ duyệt" }, { value: "REJECTED", label: "Từ chối" }, { value: "REVOKED", label: "Đã hủy" }]} ariaLabel="Lọc theo trạng thái" />) }),
  defineToolbarFilter({ id: "class", label: "Lớp học", width: 224, active: Boolean(classFilter), value: String(classFilter), defaultValue: "", onChange: (value) => { setClassFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect className="w-full sm:w-56" value={value} onValueChange={onChange} options={[{ value: "", label: "Tất cả lớp học" }, ...classes.map((item) => ({ value: item.id, label: `${item.code} · ${item.name}` }))]} ariaLabel="Lọc theo lớp học" searchable />) }),
  defineToolbarFilter({ id: "dates", label: "Ngày liên kết", width: 240, active: Boolean(linkedDateRange.from || linkedDateRange.to), fullWidth: true, value: linkedDateRange, defaultValue: { from: "", to: "" }, onChange: (value) => { setLinkedDateRange(value); setPage(1); }, render: (value, onChange) => (<DateRangePicker {...value} onChange={onChange} onClear={() => onChange({ from: "", to: "" })} className="w-full sm:w-60" buttonClassName="!h-[42px] !rounded-lg !px-2.5 !ring-0" />) })
  ]}
@@ -287,6 +339,7 @@ export function ParentStudentLinksPanel() {
             className="h-[42px] shrink-0 !rounded-lg"
             onClick={() => {
               setError("");
+              setLinkError("");
               setParent(null);
               setStudents([]);
               setLinkModalOpen(true);
@@ -390,25 +443,30 @@ export function ParentStudentLinksPanel() {
             <Button variant="outline" onClick={() => setLinkModalOpen(false)} disabled={linking}>Hủy</Button>
             <Button
               permission="parent_links.assign"
-              disabled={!parent || !students.length || linking}
+              disabled={!canCreateLink || linking}
               onClick={() => void createLink()}
             >
               {linking ? <LoaderCircle className="size-4 animate-spin" /> : <Link2 className="size-4" />}
-              {linking ? "Đang liên kết" : "Tạo liên kết"}
+              {linking ? "Đang liên kết" : restoredStudents.length === students.length && students.length ? "Liên kết lại" : "Tạo liên kết"}
             </Button>
           </>
         )}
       >
         <div className="grid gap-5 sm:grid-cols-2">
-          <UserLookup label="Phụ huynh" role="PARENT" value={parent} onChange={setParent} />
+          <UserLookup label="Phụ huynh" role="PARENT" value={parent} disabled={linking} onChange={(value) => { setParent(value); setStudents([]); setLinkError(""); }} />
           <div>
-            <UserLookup label="Học sinh" role="STUDENT" value={null} onChange={() => undefined} onSelect={(student) => setStudents((current) => current.some((item) => item.id === student.id) ? current : [...current, student])} />
-            {students.length ? <div className="mt-2 flex flex-wrap gap-2">{students.map((student) => <span key={student.id} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-sm font-semibold text-brand-700">{student.fullName}<Button variant="plain" type="button" aria-label={`Bỏ chọn ${student.fullName}`} onClick={() => setStudents((current) => current.filter((item) => item.id !== student.id))}>×</Button></span>)}</div> : <p className="mt-2 text-xs text-slate-500">Có thể chọn nhiều học sinh.</p>}
+            <UserLookup label="Học sinh" role="STUDENT" value={null} disabled={!linksChecked || linking} optionState={studentOptionState} onChange={() => undefined} onSelect={(student) => { if (!linksChecked || studentOptionState(student).disabled) return; setLinkError(""); setStudents((current) => [...current, student]); }} />
+            {students.length ? <div className="mt-2 flex flex-wrap gap-2">{students.map((student) => <span key={student.id} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-sm font-semibold text-brand-700">{student.fullName}<Button disabled={linking} variant="plain" type="button" aria-label={`Bỏ chọn ${student.fullName}`} onClick={() => { setStudents((current) => current.filter((item) => item.id !== student.id)); setLinkError(""); }}>×</Button></span>)}</div> : <p className="mt-2 text-xs text-slate-500">{parent ? "Có thể chọn tối đa 50 học sinh." : "Chọn phụ huynh trước để kiểm tra liên kết."}</p>}
+            {parent && (!linksChecked && !linkCheck.error) ? <p role="status" className="mt-2 flex items-center gap-2 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang kiểm tra liên kết…</p> : null}
+            {parent && linkCheck.parentId === parent.id && linkCheck.error ? <div role="alert" className="mt-2 text-sm text-rose-700">{linkCheck.error}<Button variant="ghost" size="sm" onClick={() => setLinkCheckVersion((version) => version + 1)}>Thử lại</Button></div> : null}
           </div>
         </div>
+        {duplicateStudents.length ? <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700">{duplicateStudents.map((student) => student.fullName).join(", ")} đã có liên kết đang hiệu lực hoặc chờ duyệt với phụ huynh này. Vui lòng bỏ chọn để tiếp tục.</p> : null}
+        {restoredStudents.length ? <p role="status" className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800">{restoredStudents.map((student) => student.fullName).join(", ")} đã từng có liên kết với phụ huynh này. Thêm lại sẽ sử dụng liên kết cũ và giữ lịch sử; liên kết sẽ chờ duyệt nếu trường yêu cầu.</p> : null}
         <CustomSelect
           label="Mối quan hệ"
           className="mt-5"
+          disabled={linking}
           value={relationshipType}
           onValueChange={(value) => setRelationshipType(value as typeof relationshipType)}
           options={[
@@ -418,9 +476,9 @@ export function ParentStudentLinksPanel() {
             { value: "OTHER", label: "Khác" },
           ]}
         />
-        {error ? (
-          <p className="mt-5 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
-            {error}
+        {linkError ? (
+          <p role="alert" className="mt-5 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
+            {linkError}
           </p>
         ) : null}
       </Modal>

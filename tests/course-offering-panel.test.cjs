@@ -15,8 +15,8 @@ function load(file,mocks){
 function text(node){return typeof node==='string'?node:node&&typeof node==='object'?(Array.isArray(node)?node.map(text).join(''):(node.children??[]).map(text).join('')):'';}
 const course=(id,status,extra={})=>({id,status,displayName:'Toán - 10A1 - HK1',academicYearId:'year',termId:'term',primaryClassId:'class',subjectId:'subject',activeTeachers:[],activeStudentCount:0,...extra});
 
-async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows}={}){
- const replaced=[],pages=[],cancels=[],bulks=[];
+async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows,checkCourse,termRows}={}){
+ const replaced=[],pages=[],cancels=[],bulks=[],creates=[];
  const previousWindow=global.window;
  global.window={location:{search,pathname:'/admin/course-offerings'},history:{state:null,replaceState:(_s,_t,url)=>replaced.push(url)}};
  let confirm=null;
@@ -33,7 +33,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
   '@/components/ui/confirmation-dialog':{ConfirmationDialog:({open,children,onConfirm})=>{if(open)confirm=onConfirm;return open?React.createElement('dialog',null,children):null;}},
   '@/components/ui/debounced-search-input':{DebouncedSearchInput:({onSearch})=>React.createElement('input',{'aria-label':'search',onChange:e=>onSearch(e.target.value)})},
   '@/components/ui/form-control':{
-   CustomSelect:({label,ariaLabel,options,onValueChange,value})=>React.createElement('select',{'aria-label':label??ariaLabel,value,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),
+   CustomSelect:({label,ariaLabel,options,onValueChange,value,disabled})=>React.createElement('select',{'aria-label':label??ariaLabel,value,disabled,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),
    Input:({label,icon,...p})=>{void icon;return React.createElement('input',{'aria-label':label,...p});},
    Textarea:({label,...p})=>React.createElement('textarea',{'aria-label':label,...p}),
    Checkbox:p=>React.createElement('input',{type:'checkbox',...p}),
@@ -43,10 +43,11 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
   '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,k==='TableEmptyRow'?({message})=>React.createElement('p',null,message):simple('div')])),
   '@/components/ui/table-scroll-area':{TableScrollArea:simple('div')},
   '@/components/ui/data-table-footer':{DataTableFooter:({totalItems})=>React.createElement('footer',null,`total:${totalItems}`)},
-  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',name:'2026–2027',status:'ACTIVE'}],getTerms:async()=>[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
+  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',name:'2026–2027',status:'ACTIVE'}],getTerms:async()=>termRows??[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
   '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':{loadAccountDirectory:async()=>[{id:'teacher',fullName:'Cô Lan'}]},
   '@/lib/course-offering-api':{courseOfferingApi:{
-   page:async(filter,offset,limit)=>{pages.push({filter,offset,limit});return{items:rows,total,offset,limit};},
+   page:async(filter,offset,limit)=>{pages.push({filter,offset,limit});if(limit===1&&checkCourse)return checkCourse(filter);return{items:rows,total,offset,limit};},
+   create:async input=>{creates.push(input);return course('created','DRAFT');},
    readiness:async()=>({dbPrepared:true}),members:async()=>({teachers:[],enrollments:[]}),
    cancelDraft:async(id,reason)=>{cancels.push({id,reason});},
    listAll:async()=>allRows??rows,
@@ -58,7 +59,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
  t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow;});
  const select=label=>ui.root.findByProps({'aria-label':label});
  const change=async(node,value)=>act(async()=>{node.props.onChange({target:{value}});await flush();});
- return{ui,pages,cancels,bulks,replaced,select,change,confirm:()=>confirm,click:async node=>act(async()=>{node.props.onClick();await flush();})};
+ return{ui,pages,cancels,bulks,creates,replaced,select,change,confirm:()=>confirm,click:async node=>act(async()=>{node.props.onClick();await flush();})};
 }
 
 test('lists courses from the server page with URL filters and sends every filter to the API',async t=>{
@@ -116,4 +117,48 @@ test('selecting all matching courses opens the drafts in batches and reports the
  assert.match(text(ui.toJSON()),/Đã bắt đầu giảng dạy 1 môn học/);
  assert.match(text(ui.toJSON()),/Cần phân công giáo viên chính/);
  assert.doesNotMatch(text(ui.toJSON()),/Đã chọn/);
+});
+
+test('checks the exact class/subject/term before enabling create and names the assigned teacher',async t=>{
+ let finish;
+ const page=await setup(t,{checkCourse:()=>new Promise(resolve=>{finish=resolve;})});
+ const button=label=>page.ui.root.findAllByType('button').find(node=>text(node).includes(label));
+ await page.click(button('Thêm môn cho lớp'));
+ const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
+ assert.equal(submit().props.disabled,true);
+ assert.match(text(page.ui.toJSON()),/Đang kiểm tra môn học và phân công/);
+ await act(async()=>{await page.ui.root.findByProps({id:'course-offering-create-form'}).props.onSubmit({preventDefault(){}});await flush();});
+ assert.deepEqual(page.creates,[]);
+ await act(async()=>{finish({items:[course('existing','OPEN',{activeTeachers:[{teacherId:'teacher',role:'PRIMARY_TEACHER'}]})],total:1});await flush();});
+ assert.match(text(page.ui.toJSON()),/Giáo viên Cô Lan đã được gán dạy môn Toán của lớp 10A1 trong HK1/);
+ assert.equal(submit().props.disabled,true);
+ assert.equal(page.select('Giáo viên').props.disabled,true);
+});
+
+test('a failed duplicate check blocks creation until a successful retry',async t=>{
+ let fail=true;
+ const page=await setup(t,{checkCourse:()=>{if(fail)throw Error('offline');return{items:[],total:0};}});
+ const button=label=>page.ui.root.findAllByType('button').find(node=>text(node).includes(label));
+ await page.click(button('Thêm môn cho lớp'));
+ const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
+ assert.equal(submit().props.disabled,true);
+ assert.match(text(page.ui.toJSON()),/Không thể kiểm tra môn học đã có/);
+ fail=false;
+ await page.click(button('Thử lại'));
+ assert.equal(submit().props.disabled,false);
+});
+
+test('changing semester invalidates prior checks and stale responses cannot permit duplicates',async t=>{
+ let finishFirst,finishSecond;
+ const page=await setup(t,{termRows:[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'},{id:'term2',academicYearId:'year',name:'HK2',status:'UPCOMING'}],checkCourse:filter=>new Promise(resolve=>{if(filter.termId==='term')finishFirst=resolve;else finishSecond=resolve;})});
+ const open=page.ui.root.findAllByType('button').find(node=>text(node).includes('Thêm môn cho lớp'));
+ await page.click(open);
+ await page.change(page.select('Học kỳ'),'term2');
+ const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
+ await act(async()=>{finishFirst({items:[],total:0});await flush();});
+ assert.equal(submit().props.disabled,true);
+ await act(async()=>{finishSecond({items:[],total:0});await flush();});
+ assert.equal(submit().props.disabled,false,'the same class/subject can be created in a different semester');
+ const checked=page.pages.filter(call=>call.limit===1).at(-1).filter;
+ assert.deepEqual(checked,{termId:'term2',classId:'class',subjectId:'subject'});
 });

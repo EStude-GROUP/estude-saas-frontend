@@ -25,6 +25,8 @@ async function setup(t, overrides = {}) {
   loaded.paths = Module._nodeModulePaths(path.dirname(filename));
   const original = loaded.require.bind(loaded);
   loaded.require = (id) => {
+    // Search, profile links and enrollment selection are exercised in the table suite.
+    if (id === "./course-student-table") return { CourseStudentTable: () => null };
     if (id === "lucide-react") return new Proxy({}, { get: () => () => React.createElement("svg") });
     if (id === "@/lib/auth-api") return {ApiError:TestApiError};
     if (id === "@/context/permissions-context") return { usePermissions: () => ({ can: (key) => !overrides.denied?.includes(key) }) };

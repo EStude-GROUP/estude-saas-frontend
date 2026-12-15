@@ -13,9 +13,10 @@ import type { ClassRoster } from "@/types/assessment";
 import type { User } from "@/types/auth";
 import type { GradebookView, GradePolicy } from "@/types/gradebook";
 import { Button } from "@/components/ui/button";
-import { Checkbox, CustomSelect, Input } from "@/components/ui/form-control";
+import { CustomSelect, Input } from "@/components/ui/form-control";
 import { Modal } from "@/components/ui/modal";
 import { defaultGradePolicy, validGradePolicy, gradePolicyValues, GradebookPolicyFields } from "./gradebook-policy-fields";
+import { CourseStudentTable } from "./course-student-table";
 
 const statusLabels: Record<CourseStatus, string> = { DRAFT: "Bản nháp", OPEN: "Đang giảng dạy", CLOSED: "Đã kết thúc", ARCHIVED: "Đã lưu trữ" };
 const nextStatus: Partial<Record<CourseStatus, CourseStatus>> = { DRAFT: "OPEN", OPEN: "CLOSED", CLOSED: "ARCHIVED" };
@@ -153,14 +154,15 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
         <h3 className="font-bold text-slate-900">Học sinh ({current.enrollmentMode === "MANUAL" ? studentIds.length : students.length})</h3>
         {current.enrollmentMode === "CLASS_ROSTER" ? <>
           <p className="text-xs text-slate-500">Danh sách theo lớp học, được ghi danh khi bắt đầu giảng dạy và tự cập nhật khi học sinh vào hoặc rời lớp.</p>
-          <ul className="max-h-44 space-y-1 overflow-y-auto text-sm">{students.map((student) => <li key={student.id} className="rounded-lg border border-slate-100 p-2">{student.name}<span className="ml-2 text-xs text-slate-500">{student.account}</span></li>)}</ul>
-        </> : <div className="max-h-44 space-y-1 overflow-y-auto">{[...new Map([
-          ...(roster?.students.map((student) => [student.id, { id: student.id, name: student.fullName }] as const) ?? []),
-          ...students.map((student) => [student.id, { id: student.id, name: student.name }] as const),
-        ]).values()].map((student) => <label key={student.id} className="flex items-center gap-2 rounded-lg border border-slate-100 p-2 text-sm">
-          <Checkbox checked={studentIds.includes(student.id)} disabled={!editable || current.status === "CLOSED" || !can("course_offerings.enroll")} onChange={(event) => setStudentIds((ids) => event.target.checked ? [...ids, student.id] : ids.filter((id) => id !== student.id))} />{student.name}
-        </label>)}</div>}
-        {current.enrollmentMode === "CLASS_ROSTER" && !students.length && <p className="text-sm text-slate-500">Chưa có học sinh.</p>}
+          <CourseStudentTable students={students} />
+        </> : <CourseStudentTable students={[...new Map([
+          ...(roster?.students.map((student) => [student.id, { id: student.id, name: student.fullName, account: student.accountName }] as const) ?? []),
+          ...students.map((student) => [student.id, student] as const),
+        ]).values()]} selection={{
+          ids: studentIds,
+          disabled: !editable || current.status === "CLOSED" || !can("course_offerings.enroll"),
+          onChange: (studentId, checked) => setStudentIds((ids) => checked ? [...ids, studentId] : ids.filter((id) => id !== studentId)),
+        }} />}
       </section>
     </form>}
   </Modal>;
