@@ -177,7 +177,7 @@ export function StudentInterventionPanel({
             className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
           >
             Phân tích đã được lưu lúc{" "}
-            {new Date(analysis.generatedAt).toLocaleString("vi-VN")}. Giáo viên
+            {new Date(analysis.updatedAt || analysis.generatedAt).toLocaleString("vi-VN")}. Giáo viên
             và học sinh đang xem cùng dữ liệu này.
           </p>
           <div>

@@ -397,7 +397,7 @@ export function StudentStudyAnalysisPage() {
           className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
         >
           Phân tích đã được lưu lúc{" "}
-          {new Date(analysis.generatedAt).toLocaleString("vi-VN")}. Giáo viên
+          {new Date(analysis.updatedAt || analysis.generatedAt).toLocaleString("vi-VN")}. Giáo viên
           của bạn cũng xem báo cáo này.
         </p>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.8fr)] lg:items-center">

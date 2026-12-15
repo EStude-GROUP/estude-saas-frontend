@@ -364,7 +364,7 @@ test("teacher receives the effective student report without loading planning dat
 test("teacher can request a fresh analysis for the opened submission", async (t) => {
   const calls = [];
   const refreshed = analysis();
-  refreshed.generatedAt = "2026-09-30T08:30:00Z";
+  refreshed.updatedAt = "2026-09-30T08:30:00Z";
   const { StudentInterventionPanel } = load(
     "components/assessment/student-intervention-panel.tsx",
     apiFor(analysis(), {
