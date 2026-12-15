@@ -140,6 +140,7 @@ export function LearningSupportGroupPanel({
 
   useEffect(() => {
     let active = true;
+    setObjectives([]);
     void learningPlanService.listObjectives(examId)
       .then((loadedObjectives) => {
         if (!active) return;
@@ -188,7 +189,7 @@ export function LearningSupportGroupPanel({
           id: item.materialId!,
           objectiveId: item.id,
           topicNames: item.topicNames ?? [],
-          label: item.title,
+          label: [...(item.topicNames ?? []), item.title].join(" · "),
         })),
     [objectives],
   );
@@ -511,7 +512,9 @@ export function LearningSupportGroupPanel({
                   value={objectiveId}
                   options={selectableObjectives.map((objective) => ({
                     value: objective.id,
-                    label: objective.granularity === "MATERIAL" ? `Tài liệu · ${objective.title}` : objective.title,
+                    label: objective.granularity === "MATERIAL"
+                      ? ["Tài liệu", ...(objective.topicNames ?? []), objective.title].join(" · ")
+                      : objective.title,
                   }))}
                   placeholder={
                     selectableObjectives.length
@@ -523,6 +526,8 @@ export function LearningSupportGroupPanel({
                     setProposalReady(false);
                   }}
                   disabled={selectableObjectives.length === 0}
+                  searchable
+                  searchPlaceholder="Tìm theo chủ đề hoặc tên tài liệu"
                   ariaLabel="Chọn chủ đề hoặc tài liệu của môn"
                 />
                 <div className="flex items-end">
@@ -537,6 +542,10 @@ export function LearningSupportGroupPanel({
                   </Button>
                 </div>
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Chủ đề đánh giá lấy từ câu hỏi trong bài kiểm tra. Tài liệu ôn tập lấy từ bài học đã công bố của đúng môn và lớp.
+                {materialObjectives.length ? ` Có ${materialObjectives.length} tài liệu PDF sẵn sàng; có thể tìm theo tên chủ đề bài học.` : ""}
+              </p>
               {chosenObjective?.granularity === "MATERIAL" ? (
                 <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
                   {busy
@@ -586,6 +595,8 @@ export function LearningSupportGroupPanel({
                         label: material.label,
                       }))}
                       placeholder="Chọn tài liệu"
+                      searchable
+                      searchPlaceholder="Tìm theo chủ đề hoặc tên tài liệu"
                       onValueChange={setMaterialId}
                       disabled={chosenObjective?.granularity === "MATERIAL"}
                       ariaLabel="Chọn tài liệu đã gắn với môn"

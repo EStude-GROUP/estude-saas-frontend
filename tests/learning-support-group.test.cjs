@@ -191,7 +191,7 @@ test("groups at-risk students by topic and creates one cohort draft for the sele
   assert.match(page.text(), /Đã chọn 2\/2 học sinh/);
   assert.deepEqual(page.renderer.root.findByType("custom-select").props.options, [
     { value: "objective", label: "Chủ đề A" },
-    { value: "material-objective", label: "Tài liệu · Tài liệu A.pdf" },
+    { value: "material-objective", label: "Tài liệu · Chủ đề A · Tài liệu A.pdf" },
   ]);
   await act(async () => {
     page.renderer.root
@@ -289,7 +289,7 @@ test("offers the subject material when questions have no topic", async (t) => {
   const objectiveSelect = page.renderer.root.findByType("custom-select");
   assert.equal(objectiveSelect.props.disabled, false);
   assert.deepEqual(objectiveSelect.props.options, [
-    { value: "material-objective", label: "Tài liệu · Tài liệu A.pdf" },
+    { value: "material-objective", label: "Tài liệu · Chủ đề A · Tài liệu A.pdf" },
   ]);
   await act(async () => objectiveSelect.props.onValueChange("material-objective"));
   assert.match(page.text(), /đối chiếu câu sai với tài liệu/);
@@ -315,6 +315,6 @@ test("shows material choices even when the cached report still says no material"
   const page = await render(t, true, [], false);
   assert.match(page.text(), /AI đề xuất lộ trình cho nhóm đã chọn/);
   assert.deepEqual(page.renderer.root.findByType("custom-select").props.options, [
-    { value: "material-objective", label: "Tài liệu · Tài liệu A.pdf" },
+    { value: "material-objective", label: "Tài liệu · Chủ đề A · Tài liệu A.pdf" },
   ]);
 });

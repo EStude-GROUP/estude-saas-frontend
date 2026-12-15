@@ -2,7 +2,8 @@
 
 import Link from "@/components/ui/portal-link";
 import { useEffect, useState } from "react";
-import { useParams, useSearchParams } from "@/lib/portal-navigation";
+import { useParams, useRouter, useSearchParams } from "@/lib/portal-navigation";
+import { learningSupportScopeHref } from "@/lib/learning-support-navigation";
 import { ArrowLeft } from "lucide-react";
 import { AssessmentShell } from "@/components/assessment/assessment-shell";
 import { SubjectSupportDetail } from "@/components/assessment/subject-support-page";
@@ -29,12 +30,13 @@ export function LearningSupportScopeLoading() {
   );
 }
 
-export function LearningSupportScopePage() {
+export function LearningSupportScopePage({ byCourse = false }: { byCourse?: boolean }) {
   const { classId, subjectId } = useParams<{
     classId: string;
     subjectId: string;
   }>();
   const courseOfferingId = useSearchParams().get("courseOfferingId");
+  const router = useRouter();
   const [scope, setScope] = useState<
     LearningSupportOverview["scopes"][number] | null
   >(null);
@@ -51,7 +53,8 @@ export function LearningSupportScopePage() {
     void (async () => {
       const overview = await examService.getLearningSupportOverview();
       const matches = overview.scopes.filter(
-        (item) => item.classId === classId && item.subjectId === subjectId &&
+        (item) => byCourse ? item.courseOfferingId === classId :
+          item.classId === classId && item.subjectId === subjectId &&
           (!courseOfferingId || item.courseOfferingId === courseOfferingId),
       );
       if (matches.length > 1) {
@@ -60,6 +63,9 @@ export function LearningSupportScopePage() {
       const match = matches[0] ?? null;
       if (!active) return;
       setScope(match);
+      if (match?.courseOfferingId && !byCourse) {
+        router.replace(learningSupportScopeHref(match), { scroll: false });
+      }
       if (!match?.anchorExamId) return;
       const nextReport = await examService.getSubjectSupport(match.anchorExamId);
       if (active) setReport(nextReport);
@@ -76,13 +82,14 @@ export function LearningSupportScopePage() {
     return () => {
       active = false;
     };
-  }, [classId, subjectId, courseOfferingId]);
+  }, [classId, subjectId, courseOfferingId, byCourse, router]);
 
   if (
     !loading &&
-    scope?.classId === classId &&
-    scope.subjectId === subjectId &&
-    (!courseOfferingId || scope.courseOfferingId === courseOfferingId) &&
+    scope &&
+    (byCourse ? scope.courseOfferingId === classId :
+      scope.classId === classId && scope.subjectId === subjectId &&
+      (!courseOfferingId || scope.courseOfferingId === courseOfferingId)) &&
     scope.anchorExamId &&
     report
   )

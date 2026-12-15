@@ -67,6 +67,13 @@ export function CourseContentPanel({ schoolClass }: { schoolClass: TeacherAssign
     setSubjectId(selectedTeacherSubjectId(schoolClass.subjects, window.location.search));
     setTopicId(''); setLessonId('');
   }, [schoolClass.id, schoolClass.subjects]);
+  useEffect(() => {
+    if (loading) return;
+    if (!topics.some((item) => item.id === topicId && item.subjectId === subjectId)) {
+      setTopicId(topics.find((item) => item.subjectId === subjectId)?.id ?? '');
+      setLessonId('');
+    }
+  }, [topics, subjectId, topicId, loading]);
 
   async function run(work: () => Promise<unknown>, message = 'Đã cập nhật nội dung') {
     setBusy(true); setError('');

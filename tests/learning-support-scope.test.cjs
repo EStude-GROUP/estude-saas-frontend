@@ -57,8 +57,8 @@ test('overview keeps both term/group links and searches their labels', async (t)
   t.after(async () => { await act(async () => renderer.unmount()); });
   const links = () => renderer.root.findAllByType('a').filter((node) => node.props.href.includes('/teacher/learning-support/'));
   assert.deepEqual(links().map((node) => node.props.href), [
-    '/teacher/learning-support/class/history?courseOfferingId=course-one',
-    '/teacher/learning-support/class/history?courseOfferingId=course-two',
+    '/teacher/learning-support/course-one',
+    '/teacher/learning-support/course-two',
   ]);
   await act(async () => renderer.root.findByType('input').props.onChange({ target: { value: 'Học kỳ 2' } }));
   assert.equal(links().length, 1);
@@ -68,9 +68,12 @@ test('overview keeps both term/group links and searches their labels', async (t)
 test('detail resolves the requested course and refuses an ambiguous old class/subject link', async (t) => {
   let courseId = 'course-two';
   const calls = [];
+  const redirects = [];
+  const router = { replace: (href) => redirects.push(href) };
   const { LearningSupportScopePage } = load('components/assessment/learning-support-scope-page.tsx', {
     ...sharedMocks,
     'next/navigation': {
+      useRouter: () => router,
       useParams: () => ({ classId: 'class', subjectId: 'history' }),
       useSearchParams: () => ({ get: () => courseId }),
     },
@@ -83,6 +86,7 @@ test('detail resolves the requested course and refuses an ambiguous old class/su
   let renderer;
   await act(async () => { renderer = create(React.createElement(LearningSupportScopePage)); await flush(); });
   t.after(async () => { await act(async () => renderer.unmount()); });
+  assert.deepEqual(redirects, ['/teacher/learning-support/course-two']);
   assert.deepEqual(calls, ['exam-two']);
   assert.match(JSON.stringify(renderer.toJSON()), /exam-two/);
   courseId = null;
@@ -93,4 +97,39 @@ test('detail resolves the requested course and refuses an ambiguous old class/su
   await act(async () => { renderer.update(React.createElement(LearningSupportScopePage)); await flush(); });
   assert.deepEqual(calls, ['exam-two']);
   assert.match(JSON.stringify(renderer.toJSON()), /Không tìm thấy lớp\/môn/);
+});
+
+test('short course URL resolves on direct load, switches terms and rejects an unassigned course', async (t) => {
+  let requested = 'course-one';
+  const calls = [];
+  const router = { replace: () => assert.fail('canonical URL should not redirect') };
+  const { LearningSupportScopePage } = load('components/assessment/learning-support-scope-page.tsx', {
+    ...sharedMocks,
+    'next/navigation': {
+      useRouter: () => router,
+      useParams: () => ({ classId: requested }),
+      // A stale query must not override the course selected in the path.
+      useSearchParams: () => ({ get: () => 'course-two' }),
+    },
+    '@/lib/assessment-api': { examService: {
+      getLearningSupportOverview: async () => overview(),
+      getSubjectSupport: async (id) => { calls.push(id); return {}; },
+    } },
+    '@/components/assessment/subject-support-page': { SubjectSupportDetail: ({ examId }) => React.createElement('article', null, examId) },
+  });
+  let renderer;
+  const page = () => React.createElement(LearningSupportScopePage, { byCourse: true });
+  await act(async () => { renderer = create(page()); await flush(); });
+  t.after(async () => { await act(async () => renderer.unmount()); });
+  assert.deepEqual(calls, ['exam-one']);
+  assert.match(JSON.stringify(renderer.toJSON()), /exam-one/);
+  requested = 'course-two';
+  await act(async () => { renderer.update(page()); await flush(); });
+  assert.deepEqual(calls, ['exam-one', 'exam-two']);
+  assert.match(JSON.stringify(renderer.toJSON()), /exam-two/);
+  requested = 'unassigned';
+  await act(async () => { renderer.update(page()); await flush(); });
+  assert.deepEqual(calls, ['exam-one', 'exam-two']);
+  assert.match(JSON.stringify(renderer.toJSON()), /Không tìm thấy lớp\/môn/);
+  assert.doesNotMatch(JSON.stringify(renderer.toJSON()), /exam-two/);
 });

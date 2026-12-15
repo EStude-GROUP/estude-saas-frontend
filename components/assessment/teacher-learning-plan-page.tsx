@@ -1,5 +1,7 @@
 "use client";
 
+import { learningSupportScopeHref } from "@/lib/learning-support-navigation";
+
 import Link from "@/components/ui/portal-link";
 import { useParams } from "@/lib/portal-navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -358,7 +360,7 @@ export function TeacherLearningPlanPage() {
   }
 
   const backHref = plan
-    ? `/teacher/learning-support/${plan.classId}/${plan.subjectId}`
+    ? learningSupportScopeHref(plan)
     : "/teacher/learning-support";
   const completedTasks =
     plan?.tasks.filter((task) => task.progress?.status === "COMPLETED").length ??

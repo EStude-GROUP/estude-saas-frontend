@@ -335,3 +335,32 @@ test('legacy response without lessons keeps material access working', async (t) 
   await act(async () => { ui.button('Xem tài liệu').props.onClick(); await flush(); });
   assert.deepEqual(calls, ['legacy-file']);
 });
+
+test('teacher opens the first topic, keeps a chosen topic after reload, and selects the first topic of another subject', async (t) => {
+  const rows = fixture();
+  rows.push({ ...fixture()[0], id: 'second', name: 'Chương 2', lessons: [] });
+  rows.push({ ...fixture()[0], id: 'other', subjectId: 'other-subject', name: 'Chủ đề môn khác', lessons: [] });
+  const schoolClass = { ...cls, subjects: [...cls.subjects, { id: 'other-subject', name: 'Lịch sử' }] };
+  const view = await render(t, 'CourseContentPanel', { topics: async () => [...rows], topicStatus: async () => {} }, { schoolClass });
+  const title = () => view.ui.root.findByType('main').findAllByType('h3')[0]?.props.children;
+  assert.equal(title(), 'Chương 1');
+  assert.doesNotMatch(view.json(), /Chọn chủ đề để xem bài học và tài liệu/);
+  await act(async () => { view.button('Chương 2').props.onClick(); });
+  assert.equal(title(), 'Chương 2');
+  await act(async () => {
+    view.ui.root.findByType('main').findAllByType('button').find((b) => text(b.props.children) === 'Tải lên').props.onClick();
+    await flush();
+  });
+  assert.equal(title(), 'Chương 2');
+  await act(async () => { view.ui.root.findByProps({ 'aria-label': 'Môn học trong lớp' }).props.onChange({ target: { value: 'other-subject' } }); });
+  assert.equal(title(), 'Chủ đề môn khác');
+  await act(async () => { view.ui.root.findByProps({ 'aria-label': 'Môn học trong lớp' }).props.onChange({ target: { value: 'subject' } }); });
+  assert.equal(title(), 'Chương 1');
+});
+
+test('teacher sees the empty topic state without selecting content from another subject', async (t) => {
+  const rows = [{ ...fixture()[0], subjectId: 'other-subject' }];
+  const view = await teacher(t, rows);
+  assert.equal(view.ui.root.findByType('main').findAllByType('h3').length, 0);
+  assert.match(view.json(), /Chưa có chủ đề/);
+});

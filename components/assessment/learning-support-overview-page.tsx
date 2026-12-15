@@ -1,5 +1,7 @@
 "use client";
 
+import { learningSupportScopeHref } from "@/lib/learning-support-navigation";
+
 import Link from "@/components/ui/portal-link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -346,7 +348,7 @@ function ScopeRow({ scope }: { scope: SupportScope }) {
         {scope.anchorExamId ? (
           <Link
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-bold text-white transition hover:bg-brand-700"
-            href={`/teacher/learning-support/${scope.classId}/${scope.subjectId}${scope.courseOfferingId ? `?courseOfferingId=${encodeURIComponent(scope.courseOfferingId)}` : ""}`}
+            href={learningSupportScopeHref(scope)}
           >
             Chi tiết <ArrowRight className="size-4" />
           </Link>

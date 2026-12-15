@@ -1,5 +1,7 @@
 "use client";
 
+import { learningSupportScopeHref } from "@/lib/learning-support-navigation";
+
 import Link from "@/components/ui/portal-link";
 import { useEffect, useState } from "react";
 import { useParams } from "@/lib/portal-navigation";
@@ -132,7 +134,7 @@ export function LearningSupportCohortDetailPage() {
   }
 
   const backHref = progress
-    ? `/teacher/learning-support/${encodeURIComponent(progress.classId)}/${encodeURIComponent(progress.subjectId)}`
+    ? learningSupportScopeHref(progress)
     : "/teacher/learning-support";
   const title = progress?.title ?? "Chi tiết đợt hỗ trợ";
   const createdAt = progress?.createdAt;
