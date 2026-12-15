@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "@/lib/portal-navigation";
 import { ArrowLeft, CalendarClock, ExternalLink, Video } from "lucide-react";
 import { StudentShell } from "@/components/student/student-shell";
+import { AssessmentShell } from "@/components/assessment/assessment-shell";
 import { Button } from "@/components/ui/button";
 import { MeetingPasscode } from "./meeting-passcode";
 import {
@@ -17,8 +18,17 @@ import {
 } from "@/lib/online-session-view";
 
 export function StudentOnlineSessionPage() {
+  return <OnlineSessionPage role="student" />;
+}
+
+export function TeacherOnlineSessionPage() {
+  return <OnlineSessionPage role="teacher" />;
+}
+
+function OnlineSessionPage({ role }: { role: "teacher" | "student" }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const Shell = role === "teacher" ? AssessmentShell : StudentShell;
   const [row, setRow] = useState<OnlineSession | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -27,15 +37,20 @@ export function StudentOnlineSessionPage() {
   const [clock, setClock] = useState(Date.now());
   const offset = useRef(0);
   const lock = useRef(false);
+  const requestNumber = useRef(0);
   const load = useCallback(async () => {
+    const request = ++requestNumber.current;
     setLoading(true);
     setError("");
+    setRow(null);
     try {
-      const data = await onlineSessionApi.detail("student", id);
+      const data = await onlineSessionApi.detail(role, id);
+      if (request !== requestNumber.current) return;
       offset.current = Date.parse(data.serverNow) - Date.now();
       setClock(Date.now() + offset.current);
       setRow(data);
     } catch (cause) {
+      if (request !== requestNumber.current) return;
       setRow(null);
       setError(
         cause instanceof Error
@@ -43,9 +58,10 @@ export function StudentOnlineSessionPage() {
           : "Không tìm thấy buổi học hoặc lời mời không còn hiệu lực.",
       );
     } finally {
-      setLoading(false);
+      if (request === requestNumber.current) setLoading(false);
     }
-  }, [id]);
+  }, [id, role]);
+  const invalidateLoad = useCallback(() => { requestNumber.current++; }, []);
   useEffect(() => {
     void load();
     const refresh = () => void load();
@@ -55,10 +71,11 @@ export function StudentOnlineSessionPage() {
       10000,
     );
     return () => {
+      invalidateLoad();
       window.removeEventListener("focus", refresh);
       window.clearInterval(timer);
     };
-  }, [load]);
+  }, [load, invalidateLoad]);
   async function join() {
     if (!row || lock.current) return;
     lock.current = true;
@@ -67,7 +84,7 @@ export function StudentOnlineSessionPage() {
     const tab = window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     try {
-      const access = await onlineSessionApi.join("student", row.id);
+      const access = await onlineSessionApi.join(role, row.id);
       setAccess({ id: row.id, revision: row.revision, passcode: access.meetingPasscode ?? "", roomUrl: tab ? undefined : access.url });
       if (tab) tab.location.href = access.url;
       else if (!access.meetingPasscode) window.location.assign(access.url);
@@ -83,14 +100,14 @@ export function StudentOnlineSessionPage() {
     }
   }
   return (
-    <StudentShell>
+    <Shell>
       <div className="mx-auto max-w-3xl space-y-4">
         <Button
           variant="ghost"
-          onClick={() => router.push("/student/calendar")}
+          onClick={() => router.push(role === "teacher" ? "/teacher/dashboard" : "/student/calendar")}
         >
           <ArrowLeft className="size-4" />
-          Lịch học tập
+          {role === "teacher" ? "Lịch giảng dạy" : "Lịch học tập"}
         </Button>
         {error ? (
           <p
@@ -162,6 +179,6 @@ export function StudentOnlineSessionPage() {
           </article>
         ) : null}
       </div>
-    </StudentShell>
+    </Shell>
   );
 }

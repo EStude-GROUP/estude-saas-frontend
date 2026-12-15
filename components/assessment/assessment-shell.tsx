@@ -509,6 +509,12 @@ function getWorkspaceTitle(pathname: string, links: WorkspaceLink[]): string {
 function getWorkspaceBreadcrumbs(
   pathname: string,
 ): Array<{ label: string; href?: string }> {
+  if (pathname.startsWith("/teacher/online-sessions/")) {
+    return [
+      { label: "Buổi học online", href: "/teacher/online-sessions" },
+      { label: "Chi tiết buổi học" },
+    ];
+  }
   if (pathname.startsWith("/teacher/support-requests")) {
     return [{ label: "Hộp thư hỗ trợ học sinh" }];
   }
