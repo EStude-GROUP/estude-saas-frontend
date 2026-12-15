@@ -7,7 +7,7 @@ import { ExamPaper } from "@/components/assessment/exam-paper";
 import { Button } from "@/components/ui/button";
 import { Checkbox, CustomSelect } from "@/components/ui/form-control";
 import { examService, questionBankService } from "@/lib/assessment-api";
-import { buildPaper, type PaperQuestion } from "@/lib/exam-paper";
+import { buildPaper, paperQuestionsFromExam, type PaperQuestion } from "@/lib/exam-paper";
 import { loadPrintDraft } from "@/lib/exam-print-draft";
 import { toVietnameseSubjectName } from "@/lib/subject-localization";
 
@@ -17,22 +17,19 @@ type Loaded = { title: string; subjectName: string; minutes: number; questions: 
 export function ExamPrintPage({ examId }: { examId?: string }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState("");
   const [versionCount, setVersionCount] = useState(1);
   const [showSheet, setShowSheet] = useState(true);
   const [showKey, setShowKey] = useState(true);
 
   useEffect(() => {
     let active = true;
+    setData(null); setError(""); setPrintError("");
     async function load(): Promise<Loaded> {
       if (examId) {
         const exam = await examService.getExamById(examId);
-        const questions: PaperQuestion[] = [...exam.questions]
-          .sort((a, b) => a.order - b.order)
-          .flatMap((item) =>
-            item.question
-              ? [{ id: item.questionId, type: item.question.type, content: item.question.content, options: item.question.options, correctOptionIds: item.question.correctOptionIds ?? [], explanation: item.question.explanation, imageEnabled: item.question.imageEnabled, imageUrl: item.question.imageUrl, points: item.points }]
-              : [],
-          );
+        const questions = paperQuestionsFromExam(exam.questions);
         return { title: exam.title, subjectName: toVietnameseSubjectName(exam.subjectName), minutes: exam.settings.durationMinutes, questions };
       }
       const draft = loadPrintDraft();
@@ -40,10 +37,12 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
       const questions = await Promise.all(
         draft.items.map(async (item) => {
           const q = await questionBankService.getQuestionById(item.questionId);
-          const imageUrl = q.imageEnabled ? (await questionBankService.getQuestionImage(q.id).catch(() => null))?.url ?? null : null;
+          const imageUrl = q.imageEnabled ? (await questionBankService.getQuestionImage(q.id)).url : null;
+          if (q.imageEnabled && !imageUrl) throw new Error("Không tải được ảnh câu hỏi. Vui lòng tải lại trước khi in.");
           return { id: q.id, type: q.type, content: q.content, options: q.options, correctOptionIds: q.correctOptionIds, explanation: q.explanation, imageEnabled: q.imageEnabled, imageUrl, points: item.points } satisfies PaperQuestion;
         }),
       );
+      if (!questions.length) throw new Error("Bộ đề chưa có câu hỏi để in.");
       return { title: draft.title, subjectName: draft.subjectName, minutes: draft.minutes, questions };
     }
     load()
@@ -53,6 +52,17 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
       active = false;
     };
   }, [examId]);
+
+  async function print() {
+    setPrinting(true); setPrintError("");
+    try {
+      await document.fonts.ready;
+      await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(".print-paper img")).map((image) => image.decode()));
+      window.print();
+    } catch {
+      setPrintError("Chưa tải được đầy đủ ảnh hoặc phông chữ. Vui lòng tải lại trang trước khi in.");
+    } finally { setPrinting(false); }
+  }
 
   const versions = useMemo(() => (data ? buildPaper(data.questions, versionCount) : []), [data, versionCount]);
 
@@ -72,7 +82,8 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Checkbox checked={showSheet} onChange={(event) => setShowSheet(event.target.checked)} /> Kèm phiếu trả lời</label>
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Checkbox checked={showKey} onChange={(event) => setShowKey(event.target.checked)} /> Kèm đáp án và hướng dẫn giải</label>
-          <Button className="ml-auto" onClick={() => window.print()}><Printer className="size-4" /> In đề / Lưu PDF</Button>
+          <Button className="ml-auto" disabled={printing} onClick={() => void print()}><Printer className="size-4" /> {printing ? "Đang chuẩn bị bản in…" : "In đề / Lưu PDF"}</Button>
+          {printError ? <p role="alert" className="w-full text-sm text-rose-700">{printError}</p> : null}
           <p className="w-full text-xs text-slate-500">Mẹo: khi in, bỏ chọn &ldquo;Đầu trang và chân trang&rdquo; và chọn khổ A4. Trang đáp án nên chỉ giáo viên giữ.</p>
         </div>
         <ExamPaper versions={versions} meta={{ title: data.title, subjectName: data.subjectName, minutes: data.minutes }} showKey={showKey} showSheet={showSheet} />

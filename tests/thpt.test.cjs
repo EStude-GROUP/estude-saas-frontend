@@ -77,3 +77,22 @@ test("a part is spread from easy to very hard like a real paper", () => {
   assert.deepEqual(split(5, []), []);
   for (let n = 1; n <= 40; n++) assert.equal(split(n, all).reduce((sum, p) => sum + p.count, 0), n, `count ${n} keeps every question`);
 });
+
+test("printing Go exam snapshots preserves all questions, authored order, answers and points",()=>{
+ const items=[{questionId:'essay',order:1,points:4,type:'ESSAY',content:'Phân tích ý nghĩa lịch sử.',options:[],correctOptionIds:[],explanation:'Nêu đúng bối cảnh.'},{questionId:'choice',order:0,points:6,type:'SINGLE_CHOICE',content:'Sự kiện nào diễn ra trước?',options:[{id:'a',text:'Cách mạng tháng Tám'},{id:'b',text:'Điện Biên Phủ'}],correctOptionIds:['a'],explanation:'Năm 1945.'}];
+ const questions=paper.paperQuestionsFromExam(items);
+ assert.deepEqual(questions.map(q=>q.id),['choice','essay']);assert.equal(paper.paperTotalPoints(questions),10);
+ const versions=paper.buildPaper(questions,2);assert.equal(versions[0].parts.flatMap(p=>p.questions).length,2);
+ assert.match(versions[0].parts[0].questions[0].content,/Sự kiện/);assert.equal(paper.answerKeyText(versions[0].parts[0].questions[0]),'A');
+ assert.deepEqual(items.map(q=>q.questionId),['essay','choice'],'does not mutate the API response');
+});
+
+test("printing supports nested legacy questions and frozen snapshot images, rejects empty or incomplete papers",()=>{
+ const legacy={questionId:'legacy',order:0,points:2,type:'SHORT_ANSWER',question:{type:'SHORT_ANSWER',content:'Tính tổng',options:[],correctOptionIds:['2'],explanation:'1 + 1 = 2'}};
+ assert.equal(paper.paperQuestionsFromExam([legacy])[0].content,'Tính tổng');
+ const image={questionId:'photo',order:0,points:1,type:'ESSAY',content:'',imageEnabled:true,imageUrl:'https://storage.example/signed-snapshot',explanation:'Hướng dẫn',options:[]};
+ assert.equal(paper.paperQuestionsFromExam([image])[0].imageUrl,image.imageUrl);
+ assert.throws(()=>paper.paperQuestionsFromExam([]),/chưa có câu hỏi/);
+ assert.throws(()=>paper.paperQuestionsFromExam([{questionId:'missing',order:0,points:1}]),/nội dung câu 1/);
+ assert.throws(()=>paper.paperQuestionsFromExam([{...image,imageUrl:null}]),/ảnh câu 1/);
+});

@@ -592,6 +592,9 @@ export interface ExamAnswerFile {
 }
 
 export interface ExamQuestion {
+  explanation?: string;
+  imageEnabled?: boolean;
+  imageUrl?: string | null;
   /** Essay questions only; anything else is answered on screen. */
   answerMode?: EssayAnswerMode;
   faultPolicy?: 'FULL_CREDIT' | 'EXCLUDE';
@@ -676,6 +679,10 @@ export interface Exam {
   teacherId: string;
   teacherName?: string;
   attemptedCount?: number;
+  /** Unique recipients with a submitted attempt, regardless of grading. */
+  submittedStudentCount?: number;
+  /** Frozen exam recipient count, including students who later left the class. */
+  enrolledStudentCount?: number;
   studentStatus?: StudentExamStatus;
   currentAttempt?: StudentExamAttemptSummary | null;
   attemptsUsed?: number;

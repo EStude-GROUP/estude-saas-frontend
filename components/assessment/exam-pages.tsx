@@ -416,13 +416,14 @@ export function TeacherExamsPage() {
             </div>
           ) : null}
           <TableScrollArea className="min-h-0 shrink">
-          <Table className="min-w-[1280px]">
+          <Table className="min-w-[1400px]">
             <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
               <tr>
                 <TableHead className="w-14 text-center">#</TableHead>
                 <TableHead>Bài kiểm tra</TableHead>
                 <TableHead>Môn học / Lớp</TableHead>
                 <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-center">Đã nộp</TableHead>
                 <TableHead className="text-center">Câu hỏi</TableHead>
                 <TableHead className="text-center">Tổng điểm</TableHead>
                 <TableHead>Thời lượng</TableHead>
@@ -431,10 +432,10 @@ export function TeacherExamsPage() {
               </tr>
             </TableHeader>
             <TableBody>
-              {loading ? <TableLoadingBarRow colSpan={9} /> : null}
+              {loading ? <TableLoadingBarRow colSpan={10} /> : null}
               {!loading && visibleExams.length === 0 ? (
                 <TableEmptyRow
-                  colSpan={9}
+                  colSpan={10}
                   icon={<FileQuestion className="size-5 text-slate-400" />}
                   message={
                     exams.length === 0
@@ -487,6 +488,9 @@ export function TeacherExamsPage() {
                         <span className={`inline-flex rounded-full px-2.5 py-1 text-[13px] font-black ${statusClass(exam.status)}`}>
                           {EXAM_STATUS_LABELS[exam.status]}
                         </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-center" title="Số học sinh đã nộp / số học sinh được giao bài. Mỗi học sinh chỉ tính một lần.">
+                        {!exam.published ? <span className="text-xs text-slate-400">Chưa giao</span> : typeof exam.submittedStudentCount === "number" && typeof exam.enrolledStudentCount === "number" ? <span className="font-bold tabular-nums text-slate-800" aria-label={`${exam.submittedStudentCount} trên ${exam.enrolledStudentCount} học sinh đã nộp`}>{exam.submittedStudentCount}/{exam.enrolledStudentCount}</span> : <span className="text-slate-400">—</span>}
                       </TableCell>
                       <TableCell className="text-center font-bold">
                         {exam.questions.length}

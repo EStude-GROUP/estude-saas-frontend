@@ -1,5 +1,5 @@
 import { THPT_PART_TITLES, thptPartOf, type ThptPart } from "@/lib/thpt";
-import type { QuestionType } from "@/types/assessment";
+import type { ExamQuestion, QuestionType } from "@/types/assessment";
 
 export interface PaperQuestion {
   id: string;
@@ -11,6 +11,21 @@ export interface PaperQuestion {
   imageEnabled?: boolean;
   imageUrl?: string | null;
   points: number;
+}
+
+/** Go exposes frozen questions flat; older drafts may still nest `question`. */
+export function paperQuestionsFromExam(items: ExamQuestion[]): PaperQuestion[] {
+  if (!items.length) throw new Error("Bài kiểm tra chưa có câu hỏi để in.");
+  return [...items].sort((a, b) => a.order - b.order).map((item, index) => {
+    const question = item.content !== undefined || item.imageEnabled !== undefined ? item : item.question ?? item;
+    if (!question?.type || (!question.content?.trim() && !question.imageEnabled)) {
+      throw new Error(`Không tải được nội dung câu ${index + 1}. Vui lòng tải lại đề trước khi in.`);
+    }
+    if (question.imageEnabled && !question.imageUrl) {
+      throw new Error(`Không tải được ảnh câu ${index + 1}. Vui lòng tải lại đề trước khi in.`);
+    }
+    return { id: item.questionId, type: question.type, content: question.content ?? "", options: question.options ?? [], correctOptionIds: question.correctOptionIds ?? [], explanation: question.explanation, imageEnabled: question.imageEnabled, imageUrl: question.imageUrl, points: item.points };
+  });
 }
 
 export interface PaperPart {
