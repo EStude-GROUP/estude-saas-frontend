@@ -555,9 +555,9 @@ export function TeacherExamsPage() {
                               size="sm"
                               variant="ghost"
                               className="text-brand-700"
-                              onClick={() => router.push(`/teacher/exams/${exam.id}`)}
+                              onClick={() => router.push(`/teacher/exams/${exam.id}/submissions`)}
                               aria-label={`Xem bài nộp của ${exam.title}`}
-                              title="Bài nộp"
+                              title="Xem bài nộp và kết quả lớp"
                             >
                               <FileCheck2 size={18} strokeWidth={2.5} />
                             </Button>
