@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellRing, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -10,27 +10,46 @@ const isReviewReminder = (item: PortalNotification) =>
   item.title.startsWith("Nhắc ôn tập:");
 
 export function StudyReviewReminderPopup({
+  studentId,
   notifications,
   onStartReview,
 }: {
+  studentId: string;
   notifications: PortalNotification[];
   onStartReview: (item: PortalNotification) => Promise<void>;
 }) {
   const [current, setCurrent] = useState<PortalNotification | null>(null);
   const [starting, setStarting] = useState(false);
+  const shown = useRef(false);
 
   useEffect(() => {
-    if (current) return;
-    const next = notifications.find((item) =>
-      !item.readAt &&
-      isReviewReminder(item) &&
-      sessionStorage.getItem(`estude:review-reminder-dismissed:${item.id}`) !== "1",
-    );
-    if (next) setCurrent(next);
-  }, [current, notifications]);
+    if (shown.current) return;
+    const storageKey = `estude:review-reminder-shown:${studentId}`;
+    try {
+      if (sessionStorage.getItem(storageKey) === "1") return;
+    } catch {
+      // The in-memory guard still prevents a queue when storage is unavailable.
+    }
+    const next = notifications.find((item) => {
+      if (item.readAt || !isReviewReminder(item)) return false;
+      try {
+        return sessionStorage.getItem(`estude:review-reminder-dismissed:${item.id}`) !== "1";
+      } catch {
+        return true;
+      }
+    });
+    if (!next) return;
+    // Consume this session's popup on display, including when navigating away.
+    shown.current = true;
+    try {
+      sessionStorage.setItem(storageKey, "1");
+    } catch {
+      // Do not block the student when browser storage is disabled.
+    }
+    setCurrent(next);
+  }, [notifications, studentId]);
 
   function dismiss() {
-    if (current) sessionStorage.setItem(`estude:review-reminder-dismissed:${current.id}`, "1");
     setCurrent(null);
   }
 

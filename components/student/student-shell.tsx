@@ -352,6 +352,8 @@ export function StudentShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <StudyReviewReminderPopup
+        key={user.id}
+        studentId={user.id}
         notifications={notifications}
         onStartReview={openStudyReminder}
       />
