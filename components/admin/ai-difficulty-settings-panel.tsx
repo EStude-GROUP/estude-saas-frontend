@@ -47,6 +47,7 @@ export function AiDifficultySettingsPanel() {
   const [levels, setLevels] = useState<DifficultyLevelDefinition[]>(
     builtInLevels.slice(0, 3),
   );
+  const [fourthLevel, setFourthLevel] = useState(builtInLevels[3]);
   const [maxQuestionsPerGeneration, setMaxQuestionsPerGeneration] =
     useState(200);
   const [loading, setLoading] = useState(true);
@@ -58,6 +59,7 @@ export function AiDifficultySettingsPanel() {
       .getSystem()
       .then((result) => {
         setLevels(result.levels);
+        setFourthLevel(result.levels.find((level) => level.code === "VERY_HARD") ?? builtInLevels[3]);
         setMaxQuestionsPerGeneration(result.maxQuestionsPerGeneration);
       })
       .catch((cause) =>
@@ -76,7 +78,7 @@ export function AiDifficultySettingsPanel() {
         ? current.filter((item) => item.code !== "VERY_HARD")
         : builtInLevels.map(
             (fallback) =>
-              current.find((item) => item.code === fallback.code) ?? fallback,
+              current.find((item) => item.code === fallback.code) ?? (fallback.code === "VERY_HARD" ? fourthLevel : fallback),
           ),
     );
   }
@@ -85,6 +87,7 @@ export function AiDifficultySettingsPanel() {
     code: Difficulty,
     patch: Partial<DifficultyLevelDefinition>,
   ) {
+    if (code === "VERY_HARD") setFourthLevel((current) => ({ ...current, ...patch }));
     setLevels((current) =>
       current.map((item) =>
         item.code === code ? { ...item, ...patch } : item,
@@ -117,54 +120,50 @@ export function AiDifficultySettingsPanel() {
   }
 
   return (
-    <div className="w-full pb-8">
-      <div className="mb-3 flex justify-end">
-        <Button permission="ai_settings.update"
-          onClick={() => void save()}
-          disabled={saving || loading}
-          className="w-fit !rounded-lg"
-        >
-          {saving ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : (
-            <Save className="size-4" />
-          )}
-          {saving ? "Đang lưu..." : "Lưu cấu hình"}
-        </Button>
-      </div>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-violet-600">
-            <BrainCircuit className="size-5" />
-          </span>
-          <div>
-            <h2 className="font-extrabold text-slate-950">
-              Bộ phân loại mặc định
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Mô tả càng rõ thì Gemini phân hóa câu hỏi càng chính xác.
-            </p>
-          </div>
-        </div>
-        {error ? (
-          <p className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">
-            {error}
-          </p>
-        ) : null}
-        <div className="mt-6 grid gap-4 rounded-xl bg-slate-50 p-4 md:grid-cols-2">
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-sm font-bold text-slate-700">
-              <SlidersHorizontal className="size-4" />
-              Số mức độ
+    <form
+      className="mx-auto w-full max-w-6xl space-y-4 pb-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!loading && !saving) void save();
+      }}
+    >
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-4 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
+              <BrainCircuit className="size-5" />
             </span>
-            <div className="flex gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Bộ phân loại mặc định</h2>
+              <p className="mt-1 text-[13px] leading-5 text-slate-500">
+                Thiết lập tên và tiêu chí để AI tạo câu hỏi theo từng mức độ.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="submit"
+            permission="ai_settings.update"
+            disabled={saving || loading}
+            className="w-full shrink-0 sm:w-auto"
+          >
+            {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
+            {saving ? "Đang lưu..." : "Lưu cấu hình"}
+          </Button>
+        </header>
+        <fieldset disabled={loading || saving} className="grid min-w-0 gap-5 p-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_280px] md:items-start">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-bold text-slate-700">
+              <SlidersHorizontal className="size-4 text-brand-600" /> Số mức độ
+            </p>
+            <div role="group" aria-label="Số mức độ khó" className="mt-2 inline-flex gap-1 rounded-lg bg-slate-100 p-1">
               {([3, 4] as const).map((count) => (
-                <Button variant="plain"
+                <Button
+                  variant="plain"
                   key={count}
                   type="button"
+                  aria-pressed={levels.length === count}
                   onClick={() => changeLevelCount(count)}
-                  className={`rounded-lg px-4 py-2 text-xs font-black ${levels.length === count ? "bg-brand-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                  className={`inline-flex h-9 items-center justify-center rounded-md px-5 text-[13px] font-bold transition ${levels.length === count ? "bg-brand-600 text-white shadow-sm" : "text-slate-500 hover:bg-white hover:text-slate-800"}`}
                 >
                   {count} mức
                 </Button>
@@ -177,45 +176,54 @@ export function AiDifficultySettingsPanel() {
             min="1"
             max="200"
             required
+            hint="Từ 1 đến 200 câu cho mỗi yêu cầu."
             value={maxQuestionsPerGeneration}
-            onChange={(event) =>
-              setMaxQuestionsPerGeneration(Number(event.target.value))
-            }
+            onChange={(event) => setMaxQuestionsPerGeneration(Number(event.target.value))}
           />
+        </fieldset>
+      </section>
+
+      {error ? (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>
+      ) : null}
+
+      {loading ? (
+        <div role="status" className="flex min-h-48 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-500">
+          <LoaderCircle className="size-5 animate-spin text-brand-600" /> Đang tải cấu hình...
         </div>
-        {loading ? (
-          <div className="grid min-h-48 place-items-center">
-            <LoaderCircle className="size-6 animate-spin text-brand-600" />
-          </div>
-        ) : (
-          <div className="mt-5 grid gap-4">
-            {levels.map((level, index) => (
-              <div
-                key={level.code}
-                className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[190px_minmax(0,1fr)]"
-              >
+      ) : (
+        <fieldset disabled={saving} aria-label="Tiêu chí các mức độ khó" className="grid min-w-0 gap-4 xl:grid-cols-2">
+          {levels.map((level, index) => (
+            <section key={level.code} aria-labelledby={`difficulty-${level.code}`} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
+              <header className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
+                <h3 id={`difficulty-${level.code}`} className="flex items-center gap-2 text-[13px] font-bold text-slate-700">
+                  <span className="grid size-6 place-items-center rounded-md bg-brand-50 text-xs tabular-nums text-brand-700">{index + 1}</span>
+                  Mức độ {index + 1}
+                </h3>
+              </header>
+              <div className="space-y-4 p-4">
                 <Input
-                  label={`Mức ${index + 1}`}
+                  label="Tên mức độ"
                   value={level.label}
-                  onChange={(event) =>
-                    updateLevel(level.code, { label: event.target.value })
-                  }
+                  onChange={(event) => updateLevel(level.code, { label: event.target.value })}
                   maxLength={60}
                 />
-                <Textarea
-                  label="Tiêu chí phân loại"
-                  value={level.description}
-                  onChange={(event) =>
-                    updateLevel(level.code, { description: event.target.value })
-                  }
-                  maxLength={600}
-                  rows={3}
-                />
+                <div>
+                  <Textarea
+                    label="Tiêu chí phân loại"
+                    value={level.description}
+                    onChange={(event) => updateLevel(level.code, { description: event.target.value })}
+                    maxLength={600}
+                    rows={5}
+                    className="min-h-36 leading-6"
+                  />
+                  <p className="mt-1.5 text-right text-xs tabular-nums text-slate-400">{level.description.length}/600 ký tự</p>
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+            </section>
+          ))}
+        </fieldset>
+      )}
+    </form>
   );
 }

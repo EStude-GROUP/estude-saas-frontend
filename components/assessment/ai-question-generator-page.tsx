@@ -6,7 +6,6 @@ import {
   ListTodo,
   Plus,
   Check,
-  Info,
   LoaderCircle,
   Pencil,
   RefreshCw,
@@ -112,6 +111,7 @@ function createDifficultyDraft(
 export function AiQuestionGeneratorPage() {
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [assignedSubjectIds, setAssignedSubjectIds] = useState<string[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [form, setForm] = useState(initialForm);
   const [questions, setQuestions] = useState<GeneratedQuestion[]>([]);
@@ -174,6 +174,10 @@ export function AiQuestionGeneratorPage() {
       return next;
     });
   }, []);
+  const assignedSubjects = subjects.filter((subject) => assignedSubjectIds.includes(subject.id));
+  const selectableSubjects = selectedJob
+    ? subjects.filter((subject) => assignedSubjectIds.includes(subject.id) || subject.id === form.subjectId)
+    : assignedSubjects;
   const workspace = { form, questionIds: questions.map((q) => q.id),
     edits: questions.flatMap((q) => editDrafts[q.id] ? [editDrafts[q.id]] : []) };
   const snapshot = aiQuestionWorkspaceSnapshot(workspace);
@@ -190,6 +194,7 @@ export function AiQuestionGeneratorPage() {
       aiQuestionService.listJobs(),
       academicDataService.getMaterialLibrary(),
       academicDataService.getSubjects(),
+      academicDataService.getTeacherAssignedClasses(),
       aiQuestionSettingsService.getMine(),
       requestedFolderId ? questionBankService.getFolders() : Promise.resolve([]),
       aiQuestionService.getDraft().catch((cause) => {
@@ -200,7 +205,7 @@ export function AiQuestionGeneratorPage() {
         return null;
       }),
     ])
-      .then(([jobItems, materialItems, subjectItems, teacherSettings, folderItems, storedDraft]) => {
+      .then(([jobItems, materialItems, subjectItems, assignedClasses, teacherSettings, folderItems, storedDraft]) => {
         if (!active) return;
         setJobs(jobItems);
         if (requestedFolderId) {
@@ -220,6 +225,7 @@ export function AiQuestionGeneratorPage() {
         );
         setMaterials(pdfs);
         setSubjects(subjectItems);
+        setAssignedSubjectIds([...new Set(assignedClasses.flatMap((schoolClass) => schoolClass.subjects.map((subject) => subject.id)))]);
         setDifficultySettings(teacherSettings);
         setDifficultyDraft(createDifficultyDraft(teacherSettings));
         // Enter on a fresh form; saved work is opened explicitly from the toolbar.
@@ -318,7 +324,11 @@ export function AiQuestionGeneratorPage() {
   async function startNewJob() {
     if (workspaceBusy || submittingJob.current) return false;
     if (dirty && !(await saveWorkspaceDraft())) return false;
-    const nextForm = normalizeAiQuestionForm(form);
+    const subjectAssigned = Boolean(form.subjectId && assignedSubjectIds.includes(form.subjectId));
+    const nextForm = normalizeAiQuestionForm({ ...form,
+      subjectId: subjectAssigned ? form.subjectId : undefined,
+      topicId: subjectAssigned ? form.topicId : undefined,
+    });
     setSelectedJob(null);
     setForm(nextForm);
     setQuestions([]);
@@ -358,7 +368,7 @@ export function AiQuestionGeneratorPage() {
       setError(`Số lượng câu hỏi phải từ 1 đến ${maxQuantity}.`);
       return;
     }
-    if (!form.subjectId) { setError("Chọn môn học được phân công trước khi tạo câu hỏi."); return; }
+    if (!form.subjectId || !assignedSubjectIds.includes(form.subjectId)) { setError("Chọn môn học được phân công trước khi tạo câu hỏi."); return; }
     submittingJob.current = true;
     setGenerating(true);
     const payload = JSON.stringify(form);
@@ -439,7 +449,11 @@ export function AiQuestionGeneratorPage() {
   function showWorkspaceDraft(storedDraft: AiQuestionDraft) {
     const restoredQuestions = storedDraft.questions;
     const restoredEdits = storedDraft.edits.filter((edit) => restoredQuestions.some((q) => q.id === edit.questionId && q.status === "PENDING"));
-    const nextForm = normalizeAiQuestionForm(storedDraft.form);
+    const subjectAssigned = !storedDraft.form.subjectId || assignedSubjectIds.includes(storedDraft.form.subjectId);
+    const nextForm = normalizeAiQuestionForm({ ...storedDraft.form,
+      subjectId: subjectAssigned ? storedDraft.form.subjectId : undefined,
+      topicId: subjectAssigned ? storedDraft.form.topicId : undefined,
+    });
     setSelectedJob(null);
     setForm(nextForm);
     setQuestions(restoredQuestions);
@@ -451,7 +465,8 @@ export function AiQuestionGeneratorPage() {
     setDraftMessage(restoredEdits.length !== storedDraft.edits.length
       ? "Đã khôi phục bản nháp. Một số bản sửa không áp dụng vì câu hỏi đã được duyệt hoặc từ chối ở phiên khác."
       : "Đã khôi phục bản nháp. Các câu hỏi vẫn cần được duyệt trước khi vào ngân hàng.");
-    if (storedDraft.missingQuestionIds.length) setError("Một số câu hỏi trong bản nháp không còn khả dụng. Đã giữ lại các câu còn truy cập được.");
+    if (!subjectAssigned) setError("Môn học trong bản nháp không còn được phân công cho bạn. Hãy chọn lại môn học trước khi tạo câu hỏi.");
+    else if (storedDraft.missingQuestionIds.length) setError("Một số câu hỏi trong bản nháp không còn khả dụng. Đã giữ lại các câu còn truy cập được.");
     setBulkMessage(""); setJobError("");
     pendingJobRequest.current = null;
   }
@@ -628,7 +643,7 @@ export function AiQuestionGeneratorPage() {
                     value={form.subjectId ?? ""}
                     options={[
                       { value: "", label: "Chọn môn được phân công" },
-                      ...subjects.map((subject) => ({
+                      ...selectableSubjects.map((subject) => ({
                         value: subject.id,
                         label: getVietnameseSubjectName(subject),
                       })),
@@ -639,8 +654,9 @@ export function AiQuestionGeneratorPage() {
                     ariaLabel="Chọn môn học"
                     searchable
                     searchPlaceholder="Tìm môn học..."
-                    emptyMessage="Không tìm thấy môn học"
+                    emptyMessage="Không tìm thấy môn được phân công"
                   />
+                  {!selectedJob && assignedSubjects.length === 0 ? <p className="text-xs font-normal leading-5 text-amber-700">Bạn chưa được phân công môn học. Liên hệ quản trị trường để được phân công.</p> : null}
                 </Field>
                 <Field label="Chủ đề gợi ý (không bắt buộc)">
                   <CustomSelect
@@ -766,7 +782,7 @@ export function AiQuestionGeneratorPage() {
             {!selectedJob && activeJobCount >= 3 ? <p className="text-xs leading-5 text-amber-700">Đang có 3 bộ xử lý nền. Bạn vẫn có thể chuẩn bị cấu hình và gửi khi một bộ hoàn tất.</p> : null}
             <Button permission="ai_questions.create"
               type="submit"
-              disabled={folderContextInvalid || !!selectedJob || activeJobCount >= 3 || generating || bulkApproving || savingDraft || reviewingIds.length > 0 || !materials.length}
+              disabled={folderContextInvalid || !!selectedJob || activeJobCount >= 3 || generating || bulkApproving || savingDraft || reviewingIds.length > 0 || !materials.length || !assignedSubjects.length}
               className="w-full"
             >
               {generating ? (
@@ -776,13 +792,6 @@ export function AiQuestionGeneratorPage() {
               )}
               {generating ? "Đang gửi yêu cầu..." : "Tạo câu hỏi"}
             </Button>
-          </div>
-          <div className="mt-3 flex gap-2 rounded-lg bg-slate-50 p-2.5 text-xs leading-5 text-slate-500">
-            <Info className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Lần đầu dùng một PDF sẽ lâu hơn vì hệ thống cần đọc và lập chỉ mục.
-              Chỉ hỗ trợ lớp chữ trong PDF; nội dung trong ảnh scan không được xử lý.
-            </span>
           </div>
           </fieldset>
         </form>

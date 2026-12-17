@@ -44,12 +44,12 @@ async function render(t, options = {}) {
     if (id === '@/components/ui/button') return { Button: ({ permission, children, ...props }) =>
       permission === 'ai_questions.approve' && options.allowed === false ? null : React.createElement('button', props, children) };
     if (id === '@/components/ui/form-control') return { ...require("./helpers/register-ui.cjs").formControls,
-      CustomSelect: ({ options, onValueChange }) => React.createElement("select", { "data-subject-select": options.some((item) => item.value === "subject"), onChange: (event) => onValueChange(event.target.value) }), Input: (props) => React.createElement('input', props), Textarea: (props) => React.createElement('textarea', props),
+      CustomSelect: ({ options, onValueChange, ariaLabel, value }) => React.createElement("select", { "aria-label": ariaLabel, options, value, "data-subject-select": options.some((item) => item.value === "subject"), onChange: (event) => onValueChange(event.target.value) }), Input: (props) => React.createElement('input', props), Textarea: (props) => React.createElement('textarea', props),
     };
     if (id === '@/components/ui/toggle-switch') return { ToggleSwitch: () => null };
     if (id === '@/lib/subject-localization') return { getVietnameseSubjectName: (value) => value.name };
     if (id === '@/lib/assessment-api') return {
-      academicDataService: { getMaterialLibrary: async () => [{ id: 'material', originalName: 'Toán.pdf', mimeType: 'application/pdf' }], getSubjects: async () => [{ id: "subject", name: "Toán học" }], getTopics: async () => [] },
+      academicDataService: { getMaterialLibrary: async () => [{ id: 'material', originalName: 'Toán.pdf', mimeType: 'application/pdf' }], getSubjects: async () => options.subjects ?? [{ id: "subject", name: "Toán học" }], getTeacherAssignedClasses: async () => options.assignedClasses ?? [{ id: "class", subjects: [{ id: "subject", name: "Toán học" }] }], getTopics: async () => [] },
       questionBankService: { getFolders: async () => [{ id: 'folder', name: 'Lịch sử' }] },
       aiQuestionSettingsService: { getMine: async () => ({ effectiveLevels: [{ code: 'MEDIUM', label: 'Trung bình', description: 'Vận dụng' }], defaultQuantity: questions.length }) },
       aiQuestionService: {
@@ -223,6 +223,43 @@ test('failed question updates retain the editor, and failed draft saves keep uns
  test("requires an assigned subject before AI generation", async (t) => { const page = await render(t, { selectSubject: false }); assert.match(page.text(), /Chọn môn học được phân công trước khi tạo câu hỏi/); assert.equal(page.button("Duyệt tất cả"), undefined); });
 
 
+test('only offers assigned subjects and deduplicates assignments across classes', async (t) => {
+  const subject = { id: 'subject', name: 'Lịch sử' };
+  const page = await render(t, { generate: false,
+    subjects: [subject, { id: 'math', name: 'Toán học' }],
+    assignedClasses: [{ id: 'a', subjects: [subject] }, { id: 'b', subjects: [subject] }],
+  });
+  const select = page.renderer.root.findByProps({ 'aria-label': 'Chọn môn học' });
+  assert.deepEqual(select.props.options, [{ value: '', label: 'Chọn môn được phân công' }, { value: 'subject', label: 'Lịch sử' }]);
+  await act(async () => { select.props.onChange({ target: { value: 'math' } }); await flush(); });
+  await act(async () => { page.renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }); await flush(); });
+  assert.deepEqual(page.jobCalls, []);
+  assert.match(page.text(), /Chọn môn học được phân công trước khi tạo câu hỏi/);
+});
+
+test('clears an unassigned subject when explicitly restoring a saved draft', async (t) => {
+  const storedDraft = { version: 2, savedAt: '2026-09-26T10:00:00Z',
+    form: { materialId: 'material', subjectId: 'math', topicId: 'old-topic', quantity: 2, questionType: 'SINGLE_CHOICE', difficulty: 'MEDIUM', includeExplanation: true },
+    questions: [question('q1')], questionIds: ['q1'], edits: [], missingQuestionIds: [],
+  };
+  const page = await render(t, { generate: false, storedDraft, subjects: [{ id: 'subject', name: 'Lịch sử' }, { id: 'math', name: 'Toán học' }] });
+  await act(async () => { page.button('Mở bản nháp').props.onClick(); await flush(); });
+  const select = page.renderer.root.findByProps({ 'aria-label': 'Chọn môn học' });
+  assert.equal(select.props.value, '');
+  assert.equal(select.props.options.some((option) => option.value === 'math'), false);
+  assert.match(page.text(), /Môn học trong bản nháp không còn được phân công/);
+  assert.match(page.text(), /Nội dung q1/);
+  assert.deepEqual(page.jobCalls, []);
+});
+
+test('explains missing teaching assignments and disables generation without exposing the school catalog', async (t) => {
+  const page = await render(t, { generate: false, assignedClasses: [] });
+  const select = page.renderer.root.findByProps({ 'aria-label': 'Chọn môn học' });
+  assert.deepEqual(select.props.options, [{ value: '', label: 'Chọn môn được phân công' }]);
+  assert.equal(page.button('Tạo câu hỏi').props.disabled, true);
+  assert.match(page.text(), /Bạn chưa được phân công môn học/);
+});
+
 test('queues in the background and allows leaving without a draft save', async (t) => {
   const page = await render(t, { jobStatus: 'QUEUED' });
   assert.match(page.text(), /Đang chờ xử lý|Đang tạo câu hỏi/);
@@ -275,6 +312,19 @@ for (const status of ['QUEUED', 'PROCESSING', 'READY', 'FAILED']) {
     assert.match(page.text(), /Xem bộ câu hỏi/);
   });
 }
+
+test('preserves the subject of a historical job for viewing but clears it when starting a new set', async (t) => {
+  const job = savedJob('READY', 200);
+  job.input.subjectId = 'math';
+  const page = await render(t, { generate: false, jobs: [job], subjects: [{ id: 'subject', name: 'Lịch sử' }, { id: 'math', name: 'Toán học' }] });
+  await page.openJob();
+  assert.equal(page.renderer.root.findByProps({ 'aria-label': 'Chọn môn học' }).props.value, 'math');
+  await act(async () => { page.button('Tạo bộ mới').props.onClick(); await flush(); });
+  const select = page.renderer.root.findByProps({ 'aria-label': 'Chọn môn học' });
+  assert.equal(select.props.value, '');
+  assert.equal(select.props.options.some((option) => option.value === 'math'), false);
+  assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
+});
 
 test('opens a background job from progress and renders its final result on the last poll', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
