@@ -17,6 +17,7 @@ const question = (id, status = 'PENDING') => ({ id, status, content: `Nội dung
 async function render(t, options = {}) {
   const calls = [];
   const jobCalls = [];
+  const jobReads = [];
   const questions = options.questions ?? [question('q1'), question('q2')];
   const previousWindow = global.window;
   if (options.folderId) global.window = { location: { search: `?folderId=${options.folderId}` } };
@@ -56,7 +57,7 @@ async function render(t, options = {}) {
         saveDraft: async (payload) => { calls.push({ draft: payload }); if (options.saveFailure) throw new Error('Không lưu được bản nháp'); return { version: (options.storedDraft?.version ?? 0) + 1, savedAt: '2026-09-26T10:00:00Z' }; },
         update: async (id, draft) => { options.validateUpdate?.(draft); if (options.updateFailure) throw new Error('Đáp án chưa hợp lệ'); return { ...questions.find((q) => q.id === id), ...draft }; },
         listJobs: async () => options.jobs ?? [],
-        getJob: async (id) => options.loadedJob ?? (options.jobs ?? []).find((job) => job.id === id),
+        getJob: async (id) => { jobReads.push(id); return options.loadedJob ?? (options.jobs ?? []).find((job) => job.id === id); },
         createJob: async (input, key) => {
           jobCalls.push({ input, key });
           if (options.createWait) await options.createWait;
@@ -88,7 +89,11 @@ async function render(t, options = {}) {
   const button = (label) => renderer.root.findAllByType('button').find((b) => childText(b.props.children).includes(label));
   const approveAll = async () => { await act(async () => { button('Duyệt tất cả').props.onClick(); await flush(); }); };
   const leaveGuard = () => renderer.root.findByProps({ 'data-unsaved-guard': true });
-  return { renderer, calls, jobCalls, button, approveAll, leaveGuard, text: () => JSON.stringify(renderer.toJSON()) };
+  const openJob = async (id = 'saved-job') => {
+    await act(async () => { button('Tiến trình').props.onClick(); await flush(); });
+    await act(async () => { await button(`Mở ${id}`).props.onClick(); await flush(); });
+  };
+  return { renderer, calls, jobCalls, jobReads, button, openJob, approveAll, leaveGuard, text: () => JSON.stringify(renderer.toJSON()) };
 }
 
 test('approves only pending questions and disables the batch button when none remain', async (t) => {
@@ -179,7 +184,7 @@ test('saves configuration, pending question ids and unfinished edits without app
   assert.equal(page.button('Lưu bản nháp').props.disabled, true);
 });
 
-test('restores a saved workspace and reopens unfinished edits with the current server status', async (t) => {
+test('opens a saved workspace only on request and restores unfinished edits with the current server status', async (t) => {
   const storedDraft = { version: 4, savedAt: '2026-09-26T10:00:00Z',
     form: { materialId: 'material', sourceFocus: 'Phân số', quantity: 2, questionType: 'SINGLE_CHOICE', difficulty: 'MEDIUM', includeExplanation: true },
     questions: [question('q1'), question('q2', 'APPROVED')], missingQuestionIds: [],
@@ -189,6 +194,11 @@ test('restores a saved workspace and reopens unfinished edits with the current s
     assert.deepEqual(Object.keys(payload).sort(), ['content', 'correctOptionIds', 'difficulty', 'explanation', 'options']);
     assert.equal(payload.content, 'Nội dung lưu nháp'); updated = true;
   } });
+  assert.match(page.text(), /Tạo bộ câu hỏi mới/);
+  assert.doesNotMatch(page.text(), /Đã khôi phục bản nháp|Nội dung lưu nháp/);
+  assert.equal(page.renderer.root.findAllByType('textarea').some((node) => node.props.value === 'Phân số'), false);
+  assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
+  await act(async () => { page.button('Mở bản nháp').props.onClick(); await flush(); });
   assert.match(page.text(), /Đã khôi phục bản nháp/);
   assert.ok(page.renderer.root.findAllByType('textarea').some((node) => node.props.value === 'Nội dung lưu nháp'));
   assert.equal(page.button('Duyệt tất cả').props.disabled, true);
@@ -250,10 +260,27 @@ const savedJob = (status, completed) => ({ id: 'saved-job', status, completed, q
   input: { materialId: 'material', subjectId: 'subject', questionType: 'SINGLE_CHOICE', difficulty: 'MEDIUM', quantity: 200, includeExplanation: true },
   questions: completed ? [question('saved-q')] : [], createdAt: '2026-11-22T10:00:00Z' });
 
-test('restores a background job and renders its final result on the last poll', async (t) => {
+for (const status of ['QUEUED', 'PROCESSING', 'READY', 'FAILED']) {
+  test(`enters on a fresh form when a ${status} job already exists`, async (t) => {
+    const page = await render(t, { generate: false, jobs: [savedJob(status, status === 'QUEUED' ? 0 : 5)], strict: true });
+    assert.match(page.text(), /Tạo bộ câu hỏi mới/);
+    assert.doesNotMatch(page.text(), /Nội dung saved-q|Xem bộ câu hỏi/);
+    assert.equal(page.renderer.root.findByType('fieldset').props.disabled, false);
+    assert.equal(page.renderer.root.findAllByType('progress').length, 0);
+    assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
+    assert.deepEqual(page.jobReads, []);
+    assert.deepEqual(page.jobCalls, []);
+    await page.openJob();
+    assert.deepEqual(page.jobReads, ['saved-job']);
+    assert.match(page.text(), /Xem bộ câu hỏi/);
+  });
+}
+
+test('opens a background job from progress and renders its final result on the last poll', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const options = { generate: false, jobs: [savedJob('PROCESSING', 5)] };
   const page = await render(t, options);
+  await page.openJob();
   assert.match(page.text(), /Đang chờ xử lý|Đang tạo câu hỏi/);
   assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
   options.loadedJob = savedJob('READY', 200);
@@ -267,6 +294,7 @@ test('restores a background job and renders its final result on the last poll', 
 test('resumes only the missing part of a failed job', async (t) => {
   const options = { generate: false, jobs: [savedJob('FAILED', 5)], retriedJob: savedJob('QUEUED', 5) };
   const page = await render(t, options);
+  await page.openJob();
   assert.match(page.text(), /Tác vụ tạm dừng/);
   await act(async () => { page.button('Tiếp tục phần còn lại').props.onClick(); await flush(); });
   assert.deepEqual(page.jobCalls, [{ retry: 'saved-job' }]);
@@ -278,6 +306,7 @@ test('resumes only the missing part of a failed job', async (t) => {
 test('starts another job while a previous job runs and keeps the active job in the dialog', async (t) => {
   const options = { generate: false, jobs: [savedJob('PROCESSING', 5)] };
   const page = await render(t, options);
+  await page.openJob();
   assert.equal(page.button('Tạo câu hỏi').props.disabled, true);
   await act(async () => { await page.button('Tạo bộ mới').props.onClick(); await flush(); });
   assert.equal(page.button('Tạo câu hỏi').props.disabled, false);
@@ -295,6 +324,7 @@ test('nullable server fields and catalog loading do not mark an auto-saved job d
   const job = savedJob('PROCESSING', 5);
   job.input = { ...job.input, topicId: null, sourceFocus: null, learningObjective: null };
   const page = await render(t, { generate: false, jobs: [job] });
+  await page.openJob();
   assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
   assert.doesNotMatch(page.text(), /Có thay đổi chưa lưu/);
   assert.match(page.text(), /Đã lưu tự động/);
@@ -305,11 +335,11 @@ test('polling jobs never overwrites a new form being edited', async (t) => {
   const options = { generate: false, jobs: [savedJob('PROCESSING', 5)] };
   const page = await render(t, options);
   await act(async () => { await page.button('Tạo bộ mới').props.onClick(); await flush(); });
-  const focus = page.renderer.root.findAllByType('input').find((node) => node.props.maxLength === 200);
+  const focus = page.renderer.root.findAllByType('textarea').find((node) => node.props.maxLength === 200);
   await act(async () => { focus.props.onChange({ target: { value: 'Nội dung bộ mới' } }); await flush(); });
   options.loadedJob = savedJob('READY', 200); options.jobs = [options.loadedJob];
   await act(async () => { t.mock.timers.tick(3000); await flush(); await flush(); });
-  assert.equal(page.renderer.root.findAllByType('input').find((node) => node.props.maxLength === 200).props.value, 'Nội dung bộ mới');
+  assert.equal(page.renderer.root.findAllByType('textarea').find((node) => node.props.maxLength === 200).props.value, 'Nội dung bộ mới');
   assert.equal(page.renderer.root.findAllByType('progress').length, 0);
 });
 

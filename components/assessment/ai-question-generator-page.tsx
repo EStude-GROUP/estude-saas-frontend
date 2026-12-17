@@ -39,6 +39,7 @@ import {
 } from "@/lib/assessment-api";
 import { getVietnameseSubjectName } from "@/lib/subject-localization";
 import type {
+  AiQuestionDraft,
   AiQuestionEditDraft,
   AiQuestionJob,
   Difficulty,
@@ -162,6 +163,8 @@ export function AiQuestionGeneratorPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const draftSaveInFlight = useRef(false);
   const [draftAvailable, setDraftAvailable] = useState(true);
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const [loadingDraft, setLoadingDraft] = useState(false);
   const [draftMessage, setDraftMessage] = useState("");
   const onEditDraftChange = useCallback((id: string, draft: AiQuestionEditDraft | null) => {
     setEditDrafts((current) => {
@@ -177,7 +180,7 @@ export function AiQuestionGeneratorPage() {
   const dirty = savedSnapshot !== null && snapshot !== savedSnapshot;
   const allQuestionsApproved = questions.length > 0 && questions.every((question) => question.status === "APPROVED");
   const warnOnLeave = (!allQuestionsApproved && dirty) || generating || bulkApproving || savingDraft;
-  const workspaceBusy = generating || bulkApproving || savingDraft || savingDifficulty || busyQuestionIds.length > 0;
+  const workspaceBusy = generating || bulkApproving || savingDraft || loadingDraft || savingDifficulty || busyQuestionIds.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -197,7 +200,7 @@ export function AiQuestionGeneratorPage() {
         return null;
       }),
     ])
-      .then(async ([jobItems, materialItems, subjectItems, teacherSettings, folderItems, storedDraft]) => {
+      .then(([jobItems, materialItems, subjectItems, teacherSettings, folderItems, storedDraft]) => {
         if (!active) return;
         setJobs(jobItems);
         if (requestedFolderId) {
@@ -219,32 +222,16 @@ export function AiQuestionGeneratorPage() {
         setSubjects(subjectItems);
         setDifficultySettings(teacherSettings);
         setDifficultyDraft(createDifficultyDraft(teacherSettings));
-        const nextForm = normalizeAiQuestionForm(storedDraft?.form ?? {
+        // Enter on a fresh form; saved work is opened explicitly from the toolbar.
+        const nextForm = normalizeAiQuestionForm({
           ...initialForm, materialId: pdfs[0]?.id || "", quantity: teacherSettings.defaultQuantity,
           difficulty: teacherSettings.effectiveLevels.some((level) => level.code === initialForm.difficulty)
             ? initialForm.difficulty : (teacherSettings.effectiveLevels[0]?.code ?? "MEDIUM"),
         });
-        const restoredQuestions = storedDraft?.questions ?? [];
-        const restoredEdits = (storedDraft?.edits ?? []).filter((edit) => restoredQuestions.some((q) => q.id === edit.questionId && q.status === "PENDING"));
         setForm(nextForm);
-        setQuestions(restoredQuestions);
-        setEditDrafts(Object.fromEntries(restoredEdits.map((edit) => [edit.questionId, edit])));
         setDraftVersion(storedDraft?.version ?? 0);
-        setSavedAt(storedDraft?.savedAt ?? null);
-        setSavedSnapshot(aiQuestionWorkspaceSnapshot({ form: nextForm, questionIds: restoredQuestions.map((q) => q.id), edits: restoredEdits }));
-        if (storedDraft) setDraftMessage("Đã khôi phục bản nháp. Các câu hỏi vẫn cần được duyệt trước khi vào ngân hàng.");
-        if (storedDraft && restoredEdits.length !== storedDraft.edits.length) setDraftMessage("Đã khôi phục bản nháp. Một số bản sửa không áp dụng vì câu hỏi đã được duyệt hoặc từ chối ở phiên khác.");
-        if (storedDraft?.missingQuestionIds.length) setError("Một số câu hỏi trong bản nháp không còn khả dụng. Đã giữ lại các câu còn truy cập được.");
-        const latestJob = jobItems[0];
-        if (latestJob && (!storedDraft || latestJob.createdAt > storedDraft.savedAt)) {
-          try {
-            const restoredJob = await aiQuestionService.getJob(latestJob.id);
-            if (!active) return;
-            showJob(restoredJob);
-          } catch (cause) {
-            if (active) setJobError(errorMessage(cause, "Không thể khôi phục tác vụ tạo câu hỏi."));
-          }
-        }
+        setHasSavedDraft(Boolean(storedDraft));
+        setSavedSnapshot(aiQuestionWorkspaceSnapshot({ form: nextForm, questionIds: [], edits: [] }));
       })
       .catch((cause) => {
         if (active) {
@@ -353,7 +340,7 @@ export function AiQuestionGeneratorPage() {
 
   async function generate(event: React.FormEvent) {
     event.preventDefault();
-    if (folderContextInvalid || submittingJob.current || selectedJob || bulkInFlight.current || reviewingIds.length || generating || savingDraft) return;
+    if (folderContextInvalid || submittingJob.current || selectedJob || bulkInFlight.current || reviewingIds.length || generating || savingDraft || loadingDraft) return;
     setBulkMessage("");
     setError("");
     if (activeJobCount >= 3) { setError("Bạn đang có 3 bộ xử lý nền. Chờ một bộ hoàn tất để gửi yêu cầu tiếp theo."); return; }
@@ -449,6 +436,39 @@ export function AiQuestionGeneratorPage() {
     );
   }
 
+  function showWorkspaceDraft(storedDraft: AiQuestionDraft) {
+    const restoredQuestions = storedDraft.questions;
+    const restoredEdits = storedDraft.edits.filter((edit) => restoredQuestions.some((q) => q.id === edit.questionId && q.status === "PENDING"));
+    const nextForm = normalizeAiQuestionForm(storedDraft.form);
+    setSelectedJob(null);
+    setForm(nextForm);
+    setQuestions(restoredQuestions);
+    setEditDrafts(Object.fromEntries(restoredEdits.map((edit) => [edit.questionId, edit])));
+    setReviewingState({});
+    setDraftVersion(storedDraft.version);
+    setSavedAt(storedDraft.savedAt);
+    setSavedSnapshot(aiQuestionWorkspaceSnapshot({ form: nextForm, questionIds: restoredQuestions.map((q) => q.id), edits: restoredEdits }));
+    setDraftMessage(restoredEdits.length !== storedDraft.edits.length
+      ? "Đã khôi phục bản nháp. Một số bản sửa không áp dụng vì câu hỏi đã được duyệt hoặc từ chối ở phiên khác."
+      : "Đã khôi phục bản nháp. Các câu hỏi vẫn cần được duyệt trước khi vào ngân hàng.");
+    if (storedDraft.missingQuestionIds.length) setError("Một số câu hỏi trong bản nháp không còn khả dụng. Đã giữ lại các câu còn truy cập được.");
+    setBulkMessage(""); setJobError("");
+    pendingJobRequest.current = null;
+  }
+
+  async function openWorkspaceDraft() {
+    if (workspaceBusy || dirty) return;
+    setLoadingDraft(true); setError("");
+    try {
+      const storedDraft = await aiQuestionService.getDraft();
+      setHasSavedDraft(Boolean(storedDraft));
+      if (storedDraft) showWorkspaceDraft(storedDraft);
+      else setDraftMessage("Không còn bản nháp đã lưu để mở.");
+    } catch (cause) {
+      setError(errorMessage(cause, "Không thể mở bản nháp. Vui lòng thử lại."));
+    } finally { setLoadingDraft(false); }
+  }
+
   async function saveWorkspaceDraft() {
     if (!draftAvailable || workspaceBusy || draftSaveInFlight.current) return false;
     draftSaveInFlight.current = true;
@@ -456,7 +476,7 @@ export function AiQuestionGeneratorPage() {
     setSavingDraft(true); setError("");
     try {
       const saved = await aiQuestionService.saveDraft({ ...workspace, expectedVersion: draftVersion });
-      setDraftVersion(saved.version); setSavedAt(saved.savedAt); setSavedSnapshot(savingSnapshot);
+      setDraftVersion(saved.version); setSavedAt(saved.savedAt); setSavedSnapshot(savingSnapshot); setHasSavedDraft(true);
       setDraftMessage("Đã lưu bản nháp vào tài khoản của bạn.");
       return true;
     } catch (cause) {
@@ -522,6 +542,9 @@ export function AiQuestionGeneratorPage() {
           <p role="status" className="mt-0.5 text-xs text-slate-500">{allQuestionsApproved ? "Tất cả câu hỏi đã vào ngân hàng" : dirty ? "Có thay đổi chưa lưu" : selectedJob ? "Đã lưu tự động" : savedAt ? `Bản nháp đã lưu lúc ${new Date(savedAt).toLocaleString("vi-VN")}` : "Chọn tài liệu và cấu hình để bắt đầu"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {hasSavedDraft && !selectedJob && !savedAt ? <Button variant="outline" size="sm" disabled={workspaceBusy || dirty} onClick={() => void openWorkspaceDraft()}>
+            {loadingDraft ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}{loadingDraft ? "Đang mở nháp..." : "Mở bản nháp"}
+          </Button> : null}
           {dirty || savedAt ? <Button permission="ai_questions.create" variant="ghost" size="sm" disabled={workspaceBusy || jobRunning || !draftAvailable || !dirty} onClick={() => void saveWorkspaceDraft()}>
             {savingDraft ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}{savingDraft ? "Đang lưu nháp..." : "Lưu bản nháp"}
           </Button> : null}
@@ -541,9 +564,9 @@ export function AiQuestionGeneratorPage() {
           onSubmit={(event) => void generate(event)}
           className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-card xl:sticky xl:top-20 xl:max-h-[calc(100dvh-96px)] xl:overflow-y-auto"
         >
-          <fieldset disabled={savingDraft || !!selectedJob || generating} className="contents">
+          <fieldset disabled={savingDraft || loadingDraft || !!selectedJob || generating} className="contents">
           <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3">
-            <span className="grid size-9 place-items-center rounded-lg bg-violet-50 text-violet-600">
+            <span className="grid size-9 place-items-center rounded-lg bg-brand-50 text-brand-600">
               <Sparkles className="size-[18px]" />
             </span>
             <div>
@@ -579,7 +602,9 @@ export function AiQuestionGeneratorPage() {
               ) : null}
             </Field>
             <Field label="Nội dung/mục cần tạo câu hỏi (không bắt buộc)">
-              <Input
+              <Textarea
+                rows={4}
+                className="min-h-28"
                 value={form.sourceFocus ?? ""}
                 onChange={(event) => update("sourceFocus", event.target.value)}
                 maxLength={200}
@@ -683,7 +708,7 @@ export function AiQuestionGeneratorPage() {
                   onClick={() =>
                     setCustomizingDifficulty((current) => !current)
                   }
-                  className="flex w-fit items-center gap-1.5 text-xs font-bold text-violet-600 hover:underline"
+                  className="flex w-fit items-center gap-1.5 text-xs font-bold text-brand-600 hover:underline"
                 >
                   <Settings2 className="size-3.5" />
                   Tùy chỉnh 3–4 mức độ
@@ -775,7 +800,7 @@ export function AiQuestionGeneratorPage() {
           {generating ? (
             <div className="grid min-h-[260px] place-items-center rounded-lg border border-slate-200 bg-white p-5 text-center shadow-card xl:min-h-[calc(100dvh-96px)]">
               <div>
-                <LoaderCircle className="mx-auto size-9 animate-spin text-violet-600" />
+                <LoaderCircle className="mx-auto size-9 animate-spin text-brand-600" />
                 <p className="mt-4 font-black text-slate-800">
                   Đang gửi yêu cầu tạo câu hỏi...
                 </p>
@@ -832,7 +857,7 @@ export function AiQuestionGeneratorPage() {
             </div>
           ) : (
             <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-5 text-center xl:min-h-[calc(100dvh-96px)]">
-              <span className="grid size-12 place-items-center rounded-xl bg-violet-50 text-violet-600">
+              <span className="grid size-12 place-items-center rounded-xl bg-brand-50 text-brand-600">
                 <BrainCircuit className="size-6" />
               </span>
               <h2 className="mt-3 font-black text-slate-900">
@@ -914,7 +939,7 @@ function TeacherDifficultyEditor({
   }
 
   return (
-    <div className="grid gap-2.5 rounded-lg border border-violet-100 bg-violet-50/40 p-3">
+    <div className="grid gap-2.5 rounded-lg border border-brand-100 bg-brand-50/40 p-3">
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-black text-slate-800">
@@ -931,7 +956,7 @@ function TeacherDifficultyEditor({
               variant="ghost"
               size="sm"
               onClick={() => onCountChange(count)}
-              className={`!h-7 !px-2.5 text-[11px] font-black ${levels.length === count ? "!bg-violet-600 text-white" : "!bg-white text-slate-500"}`}
+              className={`!h-7 !px-2.5 text-[11px] font-black ${levels.length === count ? "!bg-brand-600 text-white" : "!bg-white text-slate-500"}`}
             >
               {count} mức
             </Button>
@@ -943,9 +968,9 @@ function TeacherDifficultyEditor({
         return (
           <div
             key={level.code}
-            className="grid gap-2 rounded-lg border border-violet-100 bg-white p-2.5"
+            className="grid gap-2 rounded-lg border border-brand-100 bg-white p-2.5"
           >
-            <p className="text-xs font-black uppercase tracking-wide text-violet-600">
+            <p className="text-xs font-black uppercase tracking-wide text-brand-600">
               Mức {index + 1} · {fallback.label}
             </p>
             <Input
