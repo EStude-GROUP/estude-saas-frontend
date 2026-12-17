@@ -954,6 +954,7 @@ export function StudentAttemptPage() {
             </Button>
           </div>
           <div className="mt-7">
+            {currentQuestion.question?.imageLayout === "FIGURE" && currentQuestion.question.imageEnabled && currentQuestion.question.imageUrl ? <p className="mb-4 whitespace-pre-line text-lg font-black leading-8 text-slate-950">Câu {index + 1}. {currentQuestion.question.content}</p> : null}
             {currentQuestion.question?.imageEnabled &&
             currentQuestion.question.imageUrl ? (
               <QuestionImageViewer

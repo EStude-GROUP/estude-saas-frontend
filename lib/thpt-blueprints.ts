@@ -30,8 +30,8 @@ const shortAnswer = (count: number, pointsEach: number): ThptSection => ({ key: 
 /** Paper structures of the 2025 THPT graduation exam (chương trình GDPT 2018). */
 export const THPT_BLUEPRINTS: ThptBlueprint[] = [
   { code: "MATH", label: "Toán — 12 + 4 + 6 câu, 90 phút", minutes: 90, sections: [mcq(12), trueFalse(), shortAnswer(6, 0.5)] },
-  { code: "SCIENCE", label: "Vật lí / Hóa học / Sinh học — 18 + 4 + 6 câu, 50 phút", minutes: 50, sections: [mcq(18), trueFalse(), shortAnswer(6, 0.25)] },
-  { code: "SOCIAL", label: "Lịch sử / Địa lí / GDKT&PL / Tin học / Công nghệ — 24 + 4 câu, 50 phút", minutes: 50, sections: [mcq(24), trueFalse()] },
+  { code: "SCIENCE", label: "Vật lí / Hóa học / Sinh học / Địa lí — 18 + 4 + 6 câu, 50 phút", minutes: 50, sections: [mcq(18), trueFalse(), shortAnswer(6, 0.25)] },
+  { code: "SOCIAL", label: "Lịch sử / GDKT&PL / Tin học / Công nghệ — 24 + 4 câu, 50 phút", minutes: 50, sections: [mcq(24), trueFalse()] },
   { code: "ENGLISH", label: "Tiếng Anh — 40 câu trắc nghiệm, 50 phút", minutes: 50, sections: [mcq(40)] },
   {
     code: "LITERATURE",
@@ -50,13 +50,13 @@ export function blueprintByCode(code: string): ThptBlueprint {
   return THPT_BLUEPRINTS.find((item) => item.code === code) ?? THPT_BLUEPRINTS[0];
 }
 
-const strip = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
+const strip = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 
 /** Picks the paper structure that matches a subject name (falls back to the 24 + 4 format). */
 export function suggestBlueprint(subjectName: string | undefined): string {
   const name = strip(subjectName ?? "");
   if (/toan|math/.test(name)) return "MATH";
-  if (/vat li|vat ly|hoa|sinh|physic|chemis|biolog/.test(name)) return "SCIENCE";
+  if (/vat li|vat ly|hoa|sinh|dia li|dia ly|geograph|physic|chemis|biolog/.test(name)) return "SCIENCE";
   if (/anh|english/.test(name)) return "ENGLISH";
   if (/van|literat/.test(name)) return "LITERATURE";
   return "SOCIAL";
@@ -70,7 +70,7 @@ export function sectionPart(section: Pick<ThptSection, "type">): ThptPart {
   return thptPartOf(section.type);
 }
 
-/** Share of an official paper by level: nhận biết 40 %, thông hiểu 30 %, vận dụng 20 %, vận dụng cao 10 %. */
+/** Suggested share by level: nhận biết 40 %, thông hiểu 30 %, vận dụng 20 %, vận dụng cao 10 %. */
 const SHARES_4 = [0.4, 0.3, 0.2, 0.1];
 const SHARES_3 = [0.5, 0.3, 0.2];
 const ORDER: Difficulty[] = ["EASY", "MEDIUM", "HARD", "VERY_HARD"];

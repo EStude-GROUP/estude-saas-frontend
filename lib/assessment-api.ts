@@ -762,9 +762,10 @@ export const questionBankService = {
       { method: "DELETE" },
     );
   },
-  uploadQuestionImage(id: string, file: Blob): Promise<Question> {
+  uploadQuestionImage(id: string, file: Blob, layout: "QUESTION" | "FIGURE" = "QUESTION"): Promise<Question> {
     const formData = new FormData();
     formData.append("file", file, `question-${id}.png`);
+    if (layout === "FIGURE") formData.append("layout", "FIGURE");
     return authenticatedUploadRequest<Question>(
       `/question-bank/${encodeURIComponent(id)}/image`,
       formData,

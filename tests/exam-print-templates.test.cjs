@@ -66,41 +66,56 @@ test('Admin can create a named template with hidden school, custom date, and a l
  const f=await render(t);assert.equal(f.config().props.value.schoolMode,'CURRENT');
  await f.click('Thêm mẫu đề');await f.change('Mẫu thi thử');
  await act(async()=>f.config().props.onChange({...f.config().props.value,schoolMode:'HIDDEN',dateMode:'CUSTOM',customDate:'2026-12-20'}));
- await f.submit();assert.equal(f.writes.length,1);assert.equal(f.writes[0].create.config.schoolMode,'HIDDEN');assert.equal(f.writes[0].create.config.customDate,'2026-12-20');assert.equal(f.writes[0].create.revision,0);
+ await f.submit();assert.equal(f.writes.length,1);assert.equal(f.writes[0].create.config.schoolMode,'HIDDEN');assert.equal(f.writes[0].create.config.customDate,'2026-12-20');assert.equal(f.writes[0].create.revision,0);assert.ok(f.writes[0].create.config.sections.length>0);
 });
 test('unsaved edits require explicit discard and failures preserve edits with their revision',async t=>{
  const f=await render(t,{fail:true});await f.change('Tên mới');await f.click('Thêm mẫu đề');assert.equal(f.writes.length,0);assert.ok(f.view.root.findByProps({'aria-label':'Bỏ thay đổi chưa lưu?'}));await f.click('Hủy');
  await f.submit();assert.equal(f.writes[0].input.revision,1);assert.equal(f.view.root.findByProps({'aria-label':'Tên mẫu đề'}).props.value,'Tên mới');assert.match(text(f.view.toJSON()),/Mẫu đề vừa thay đổi/);
 });
 test('default template cannot be deleted and a duplicate starts as a new nondefault record',async t=>{
- const f=await render(t);assert.equal(f.button('Xóa').props.disabled,true);await f.click('Nhân bản');assert.equal(f.view.root.findByProps({'aria-label':'Tên mẫu đề'}).props.value,'Mẫu đề chung (bản sao)');await f.submit();assert.equal(f.writes[0].create.isDefault,false);assert.equal(f.writes[0].create.revision,0);
+ const f=await render(t);assert.equal(f.button('Xóa').props.disabled,true);await f.click('Nhân bản');assert.equal(f.view.root.findByProps({'aria-label':'Tên mẫu đề'}).props.value,'Mẫu đề chung (bản sao)');await f.submit();assert.equal(f.writes[0].create.isDefault,false);assert.equal(f.writes[0].create.revision,0);assert.ok(f.writes[0].create.config.sections.length>0);
 });
 test('read-only administrators cannot submit modifications even if the handler is invoked',async t=>{
  const f=await render(t,{denied:true});assert.equal(f.config().props.disabled,true);await f.change('Tên khác');await f.submit();assert.deepEqual(f.writes,[]);
 });
 
+
 async function renderPrint(t){
- const calls=[];const rows=[template('general','Mẫu chung',true),{...template('hidden','Ẩn trường'),config:{...defaultExamPrintConfig,schoolMode:'HIDDEN',dateMode:'CUSTOM',customDate:'2026-12-25',timeMode:'CUSTOM',customTime:'09:15',durationMinutes:60,showAnswerSheet:false,showAnswerKey:false}}];
+ const oldDocument=global.document,oldWindow=global.window;let printCalls=0;
+ global.document={fonts:{ready:Promise.resolve()},querySelectorAll:()=>[]};global.window={print:()=>printCalls++};
  const filename=path.resolve('components/assessment/exam-print-page.tsx'),loaded=new Module(filename,module);loaded.filename=filename;loaded.paths=Module._nodeModulePaths(path.dirname(filename));const original=loaded.require.bind(loaded);
  const mocks={
  '@/context/tenant-context':{useTenant:()=>({name:'Trường mẫu',branding:{displayName:'Trường mẫu',timezone:'Asia/Ho_Chi_Minh'}})},
- '@/lib/exam-print-templates':{...require('../lib/exam-print-templates.ts'),examPrintTemplateService:{list:async()=>rows,update:()=>{throw Error('Print must not update school templates')}}},
+ '@/lib/exam-print-templates':{...require('../lib/exam-print-templates.ts'),examPrintTemplateService:{list:()=>{throw Error('Print must not request a template')}}},
  '@/lib/assessment-api':{examService:{getExamById:async()=>({title:'Đề gốc',subjectName:'Mathematics',settings:{startsAt:'2026-12-16T18:30:00Z',durationMinutes:45},questions:[{questionId:'q',order:0,points:10,type:'ESSAY',content:'Câu tự luận',options:[],correctOptionIds:[]}]})}},
  '@/components/assessment/assessment-shell':{AssessmentShell:({children})=>React.createElement('main',null,children),LoadingPanel:()=>null,ErrorPanel:({message})=>React.createElement('p',null,message)},
  '@/components/ui/date-input':{DateInput:({label,...props})=>React.createElement('input',{'aria-label':label,...props})},
  '@/components/assessment/exam-paper':{ExamPaper:props=>React.createElement('article',{'data-paper':true,...props})},
  '@/components/ui/button':{Button:({children,permission,variant,size,...props})=>React.createElement('button',props,children)},
- '@/components/ui/form-control':{CustomSelect:({label,value,options,onValueChange})=>React.createElement('select',{'aria-label':label,value,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),Input:({label,...props})=>React.createElement('input',{'aria-label':label,...props}),Checkbox:props=>React.createElement('input',{type:'checkbox',...props})},
+ '@/components/ui/form-control':{CustomSelect:({label,value,options,onValueChange})=>React.createElement('select',{'aria-label':label,value,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),Input:({label,...props})=>React.createElement('input',{'aria-label':label,...props}),Textarea:({label,...props})=>React.createElement('textarea',{'aria-label':label,...props})},
  };
  loaded.require=id=>Object.hasOwn(mocks,id)?mocks[id]:original(id);loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
- let view;await act(async()=>{view=create(React.createElement(loaded.exports.ExamPrintPage,{examId:'exam'}));await flush();});t.after(async()=>act(async()=>view.unmount()));
- return{view,calls,paper:()=>view.root.findByProps({'data-paper':true}),change:async(label,value)=>act(async()=>{view.root.findByProps({'aria-label':label}).props.onChange({target:{value}});await flush();})};
+ let view;await act(async()=>{view=create(React.createElement(loaded.exports.ExamPrintPage,{examId:'exam'}));await flush();});t.after(async()=>{await act(async()=>view.unmount());global.document=oldDocument;global.window=oldWindow;});
+ const button=label=>view.root.findAllByType('button').find(b=>text(b.props.children)===label);
+ return{view,paper:()=>view.root.findByProps({'data-paper':true}),button,printCalls:()=>printCalls,toggle:async label=>act(async()=>{button(label).props.onClick();await flush();}),change:async(label,value)=>act(async()=>{view.root.findByProps({'aria-label':label}).props.onChange({target:{value}});await flush();})};
 }
-test('teacher print loads the school default, switches templates, and keeps overrides local',async t=>{
- const f=await renderPrint(t);assert.equal(f.paper().props.meta.schoolName,'Trường mẫu');assert.equal(f.paper().props.meta.examDate,'17/12/2026');assert.equal(f.paper().props.meta.minutes,45);
- await f.change('Mẫu đề của trường','hidden');assert.equal(f.paper().props.meta.schoolName,'');assert.equal(f.paper().props.meta.examDate,'25/12/2026');assert.equal(f.paper().props.meta.examTime,'09:15');assert.equal(f.paper().props.meta.minutes,60);assert.equal(f.paper().props.showSheet,false);assert.equal(f.paper().props.showKey,false);
- await act(async()=>f.view.root.findAllByType('button').find(b=>text(b.props.children)==='Chỉnh thông tin bản in').props.onClick());
- await f.change('Ngày kiểm tra trên bản in','');await f.change('Tên trường','CURRENT');await f.change('Thời lượng trên bản in (phút)',90);
- assert.equal(f.paper().props.meta.examDate,'');assert.equal(f.paper().props.meta.schoolName,'Trường mẫu');assert.equal(f.paper().props.meta.minutes,90);
- await f.change('Mẫu đề của trường','general');assert.equal(f.paper().props.meta.minutes,45);assert.equal(f.paper().props.meta.examDate,'17/12/2026');
+test('teacher print has direct optional fields and no template request or selector',async t=>{
+ const f=await renderPrint(t);assert.equal(f.paper().props.meta.schoolName,'Trường mẫu');assert.equal(f.paper().props.meta.examDate,'');assert.equal(f.paper().props.meta.minutes,45);
+ assert.doesNotMatch(text(f.view.toJSON()),/Mẫu đề của trường|Chỉnh thông tin bản in/);
+ for(const label of ['Tên trường','Môn học','Loại kiểm tra','Thời lượng','Mã đề','Thông tin HS','Số câu / điểm'])await f.toggle(label);
+ const meta=f.paper().props.meta;assert.equal(meta.schoolName,'');assert.equal(meta.showTitle,false);assert.equal(meta.showSubject,false);assert.equal(meta.showDuration,false);assert.equal(meta.showCode,false);assert.equal(meta.showCandidateInfo,false);assert.equal(meta.showQuestionCount,false);
+ await f.toggle('Tên trường');assert.equal(f.paper().props.meta.schoolName,'Trường mẫu');
+});
+test('optional dates inherit the exam in the tenant timezone and local changes update the preview',async t=>{
+ const f=await renderPrint(t);await f.toggle('Ngày kiểm tra');await f.toggle('Giờ bắt đầu');
+ assert.equal(f.paper().props.meta.examDate,'17/12/2026');assert.equal(f.paper().props.meta.examTime,'01:30');
+ await f.change('Ngày kiểm tra trên đề','2027-01-02');await f.change('Thời gian làm bài (phút)',90);await f.change('Loại kiểm tra / tiêu đề','KIỂM TRA 30 PHÚT');await f.change('Mã đề bắt đầu',301);await f.change('Số phiên bản đề','2');
+ assert.equal(f.paper().props.meta.examDate,'02/01/2027');assert.equal(f.paper().props.meta.minutes,90);assert.equal(f.paper().props.meta.title,'KIỂM TRA 30 PHÚT');assert.deepEqual(f.paper().props.versions.map(v=>v.code),['301','302']);
+ await f.toggle('Kèm đáp án và hướng dẫn giải');assert.equal(f.paper().props.showKey,false);await f.toggle('Kèm phiếu trả lời');assert.equal(f.paper().props.showSheet,false);
+ await f.toggle('Ngày kiểm tra');assert.equal(f.paper().props.meta.examDate,'');
+});
+test('invalid print inputs block printing while hidden fields do not block the paper',async t=>{
+ const f=await renderPrint(t);await f.change('Thời gian làm bài (phút)',-1);assert.equal(f.button('In đề / Lưu PDF').props.disabled,true);
+ await f.toggle('Thời lượng');assert.equal(f.button('In đề / Lưu PDF').props.disabled,false);
+ await f.toggle('In đề / Lưu PDF');assert.equal(f.printCalls(),1);
 });

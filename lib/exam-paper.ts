@@ -9,6 +9,7 @@ export interface PaperQuestion {
   correctOptionIds: string[];
   explanation?: string;
   imageEnabled?: boolean;
+  imageLayout?: "QUESTION" | "FIGURE";
   imageUrl?: string | null;
   points: number;
 }
@@ -24,11 +25,12 @@ export function paperQuestionsFromExam(items: ExamQuestion[]): PaperQuestion[] {
     if (question.imageEnabled && !question.imageUrl) {
       throw new Error(`Không tải được ảnh câu ${index + 1}. Vui lòng tải lại đề trước khi in.`);
     }
-    return { id: item.questionId, type: question.type, content: question.content ?? "", options: question.options ?? [], correctOptionIds: question.correctOptionIds ?? [], explanation: question.explanation, imageEnabled: question.imageEnabled, imageUrl: question.imageUrl, points: item.points };
+    return { id: item.questionId, type: question.type, content: question.content ?? "", options: question.options ?? [], correctOptionIds: question.correctOptionIds ?? [], explanation: question.explanation, imageEnabled: question.imageEnabled, imageLayout: question.imageLayout, imageUrl: question.imageUrl, points: item.points };
   });
 }
 
 export interface PaperPart {
+  startNumber?: number;
   part: ThptPart;
   title: string;
   instruction: string;

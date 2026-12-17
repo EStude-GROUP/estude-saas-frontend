@@ -22,6 +22,7 @@ test("a subject name picks its paper structure", () => {
   assert.equal(pick("Vật lý 12"), "SCIENCE");
   assert.equal(pick("Hóa học"), "SCIENCE");
   assert.equal(pick("Sinh học"), "SCIENCE");
+  assert.equal(pick("Địa lí"), "SCIENCE");
   assert.equal(pick("Tiếng Anh"), "ENGLISH");
   assert.equal(pick("Ngữ văn"), "LITERATURE");
   assert.equal(pick("Lịch sử"), "SOCIAL");

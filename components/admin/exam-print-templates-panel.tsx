@@ -9,17 +9,22 @@ import { useActionNotification } from "@/components/ui/action-notification";
 import { usePermissions } from "@/context/permissions-context";
 import { useTenant } from "@/context/tenant-context";
 import { defaultExamPrintConfig, examPrintTemplateService, validExamPrintConfig, type ExamPrintTemplate, type ExamPrintTemplateInput } from "@/lib/exam-print-templates";
+import { presetConfig } from "@/lib/exam-template-presets";
 import { ExamPrintConfigFields } from "./exam-print-config-fields";
 import { ExamPrintTemplatePreview } from "./exam-print-template-preview";
 
-const blank = (): ExamPrintTemplateInput => ({ name: "", config: { ...defaultExamPrintConfig }, isDefault: false, revision: 0 });
-const inputOf = (item: ExamPrintTemplate): ExamPrintTemplateInput => ({ name: item.name, config: { ...item.config }, isDefault: item.isDefault, revision: item.revision });
+const blank = (): ExamPrintTemplateInput => {
+  const p = presetConfig("CHECK_45")!;
+  return { name: "", config: { ...defaultExamPrintConfig, title: p.title, subjectName: p.subjectName, durationMinutes: p.minutes, structureCode: p.code, structureNote: p.note, sections: structuredClone(p.sections) }, isDefault: false, revision: 0 };
+};
+const inputOf = (item: ExamPrintTemplate): ExamPrintTemplateInput => ({ name: item.name, config: { ...item.config, subjectName: item.config.subjectName || "Toán học", structureCode: item.config.structureCode || "CUSTOM", sections: structuredClone(item.config.sections ?? presetConfig("CHECK_45")!.sections) }, isDefault: item.isDefault, revision: item.revision });
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Không thể lưu mẫu đề";
 
 export function ExamPrintTemplatesPanel() {
   const { can } = usePermissions();
   const tenant = useTenant();
   const { notify } = useActionNotification();
+  const [search, setSearch] = useState("");
   const [templates, setTemplates] = useState<ExamPrintTemplate[]>([]);
   const [selected, setSelected] = useState<ExamPrintTemplate | null>(null);
   const [form, setForm] = useState<ExamPrintTemplateInput>(blank);
@@ -85,13 +90,14 @@ export function ExamPrintTemplatesPanel() {
   if (loading) return <p className="flex items-center gap-2 p-4 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang tải mẫu đề...</p>;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
-      <div><h1 className="font-bold text-slate-900">Mẫu đề kiểm tra</h1><p className="mt-1 text-sm text-slate-500">Quản lý mẫu bản in dùng chung trong trường. Giáo viên chọn mẫu khi in đề.</p></div>
+      <div><h1 className="font-bold text-slate-900">Mẫu đề kiểm tra</h1><p className="mt-1 text-sm text-slate-500">Quản lý cấu trúc đề và cách trình bày. Bản xem trước dùng câu hỏi minh họa.</p></div>
       <Button permission="system_settings.update" disabled={busy} onClick={() => navigate(() => open(null))}><Plus className="size-4" />Thêm mẫu đề</Button>
     </div>
     {error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
     <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
-      <aside className="rounded-xl border border-slate-200 bg-white p-2 shadow-card" aria-label="Danh sách mẫu đề">
-        {templates.map(item => <Button variant="plain" type="button" key={item.id} disabled={busy} onClick={() => navigate(() => open(item))} aria-pressed={selected?.id === item.id} className={`mb-1 flex w-full items-start gap-2 rounded-lg p-3 text-left text-sm transition ${selected?.id === item.id ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-50"}`}><FileText className="mt-0.5 size-4 shrink-0" /><span className="min-w-0"><span className="block break-words font-bold">{item.name}</span>{item.isDefault ? <span className="mt-1 flex items-center gap-1 text-xs"><Star className="size-3" />Mặc định</span> : null}</span></Button>)}
+      <aside className="max-h-[80vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-card lg:sticky lg:top-20" aria-label="Danh sách mẫu đề">
+        <div className="mb-2"><Input aria-label="Tìm mẫu đề" placeholder="Tìm mẫu đề..." value={search} onChange={e=>setSearch(e.target.value)} /></div>
+        {templates.filter(item=>item.name.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi"))).map(item => <Button variant="plain" type="button" key={item.id} disabled={busy} onClick={() => navigate(() => open(item))} aria-pressed={selected?.id === item.id} className={`mb-1 flex w-full items-start gap-2 rounded-lg p-3 text-left text-sm transition ${selected?.id === item.id ? "bg-brand-50 text-brand-700" : "text-slate-700 hover:bg-slate-50"}`}><FileText className="mt-0.5 size-4 shrink-0" /><span className="min-w-0"><span className="block break-words font-bold">{item.name}</span>{item.config.sections?.length ? <span className="mt-1 block text-xs font-normal text-slate-500">{item.config.durationMinutes ? `${item.config.durationMinutes} phút` : "Theo bài kiểm tra"} · {item.config.sections.reduce((sum,s)=>sum+s.count,0)} câu · {item.config.sections.length} phần</span> : null}{item.isDefault ? <span className="mt-1 flex items-center gap-1 text-xs"><Star className="size-3" />Mặc định</span> : null}</span></Button>)}
         {!templates.length ? <p className="p-3 text-sm text-slate-500">Chưa có mẫu đề.</p> : null}
       </aside>
       <div className="grid min-w-0 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -99,7 +105,7 @@ export function ExamPrintTemplatesPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3"><h2 className="font-bold text-slate-900">{selected ? "Chỉnh sửa mẫu đề" : "Mẫu đề mới"}</h2>{dirty ? <span className="text-xs text-amber-700">Có thay đổi chưa lưu</span> : null}</div>
           <Input label="Tên mẫu đề" required minLength={2} maxLength={100} value={form.name} disabled={busy || !editable} placeholder="Ví dụ: Đề giữa kỳ khối 12" onChange={e => setForm({ ...form, name: e.target.value })} />
           <ExamPrintConfigFields value={form.config} onChange={config => setForm({ ...form, config })} disabled={busy || !editable} schoolName={schoolName} />
-          <label className="flex items-center gap-2 border-t border-slate-100 pt-4 text-sm font-semibold text-slate-700"><Checkbox checked={form.isDefault} disabled={busy || !editable || selected?.isDefault} onChange={e => setForm({ ...form, isDefault: e.target.checked })} />Dùng làm mẫu mặc định khi in</label>
+          <label className="flex items-center gap-2 border-t border-slate-100 pt-4 text-sm font-semibold text-slate-700"><Checkbox checked={form.isDefault} disabled={busy || !editable || selected?.isDefault} onChange={e => setForm({ ...form, isDefault: e.target.checked })} />Đặt làm mẫu mặc định của thư viện</label>
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <div className="flex gap-1">
               {selected ? <Button permission="system_settings.update" variant="ghost" size="sm" disabled={busy} onClick={() => navigate(() => open(selected, true))}><Copy className="size-4" />Nhân bản</Button> : null}
@@ -112,6 +118,6 @@ export function ExamPrintTemplatesPanel() {
       </div>
     </div>
     <ConfirmationDialog open={discardOpen} title="Bỏ thay đổi chưa lưu?" confirmLabel="Bỏ thay đổi" onClose={() => { pending.current = null; setDiscardOpen(false); }} onConfirm={() => { setDiscardOpen(false); const action = pending.current; pending.current = null; action?.(); }}><p>Các chỉnh sửa của mẫu hiện tại chưa được lưu.</p></ConfirmationDialog>
-    <ConfirmationDialog open={deleteOpen} title="Xóa mẫu đề?" confirmLabel="Xóa mẫu" confirmVariant="danger" loading={busy} onClose={() => setDeleteOpen(false)} onConfirm={() => void remove()}><p>Mẫu “{selected?.name}” sẽ không còn trong danh sách chọn khi in. Nội dung bài kiểm tra đã tạo vẫn được giữ nguyên.</p></ConfirmationDialog>
+    <ConfirmationDialog open={deleteOpen} title="Xóa mẫu đề?" confirmLabel="Xóa mẫu" confirmVariant="danger" loading={busy} onClose={() => setDeleteOpen(false)} onConfirm={() => void remove()}><p>Mẫu “{selected?.name}” sẽ không còn trong thư viện mẫu. Nội dung bài kiểm tra đã tạo vẫn được giữ nguyên.</p></ConfirmationDialog>
   </div>;
 }

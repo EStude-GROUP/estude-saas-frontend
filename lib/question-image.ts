@@ -361,3 +361,31 @@ export function renderQuestionImage(text: string, figure?: QuestionFigure | null
   if (!paintQuestionCard(canvas, text, figure, picture)) return Promise.reject(new Error("canvas"));
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("blob"))), "image/png"));
 }
+
+
+/** Store only the illustration: the question's editable text stays outside PNGs. */
+export function paintFigureImage(canvas: HTMLCanvasElement, figure: QuestionFigure): boolean {
+  if (figure.kind === "NONE") return false;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const pad = 32, width = 1104, figureWidth = width - pad * 2;
+  const figureHeight = Math.round(figureWidth * figureAspect(figure) * (figure.kind === "GRAPH" ? 0.8 : 1));
+  canvas.width = width;
+  canvas.height = pad * 2 + figureHeight + (figure.caption ? 44 : 0);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, canvas.height);
+  drawQuestionFigure(ctx, figure, pad, pad, figureWidth, figureHeight);
+  if (figure.caption) {
+    ctx.font = `italic 24px ${FONT}`;
+    ctx.fillStyle = "#475569";
+    ctx.textAlign = "center";
+    ctx.fillText(figure.caption, width / 2, pad + figureHeight + 34);
+  }
+  return true;
+}
+
+export function renderFigureImage(figure: QuestionFigure): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  if (!paintFigureImage(canvas, figure)) return Promise.reject(new Error("figure canvas"));
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("figure blob")), "image/png"));
+}

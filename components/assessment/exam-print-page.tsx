@@ -1,23 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Printer } from "lucide-react";
+import { Check, Printer, SlidersHorizontal } from "lucide-react";
 import { AssessmentShell, ErrorPanel, LoadingPanel } from "@/components/assessment/assessment-shell";
 import { ExamPaper } from "@/components/assessment/exam-paper";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Checkbox, CustomSelect, Input } from "@/components/ui/form-control";
+import { CustomSelect, Input, Textarea } from "@/components/ui/form-control";
 import { examService, questionBankService } from "@/lib/assessment-api";
 import { buildPaper, paperQuestionsFromExam, type PaperQuestion } from "@/lib/exam-paper";
 import { loadPrintDraft } from "@/lib/exam-print-draft";
 import { toVietnameseSubjectName } from "@/lib/subject-localization";
 import { useTenant } from "@/context/tenant-context";
-import { prepareQuestionImageForPrint } from "@/lib/print-question-image";
-import { defaultExamPrintConfig, examPrintMeta, examPrintTemplateService, validExamPrintConfig, type ExamPrintTemplate, type ExamPrintTemplateConfig, type SchoolNameMode } from "@/lib/exam-print-templates";
+import { prepareQuestionForPrint } from "@/lib/print-question-image";
+import { defaultExamPrintConfig, examPrintMeta, validExamPrintConfig, type ExamPrintTemplateConfig } from "@/lib/exam-print-templates";
 
 type Loaded = { title: string; subjectName: string; minutes: number; startsAt?: string; questions: PaperQuestion[] };
 
-/** Print preview of a THPT-format paper from an exam (examId) or from a fresh AI set (session hand-off). */
+function PrintOption({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
+  return <Button variant="plain" type="button" aria-pressed={checked} disabled={disabled} onClick={() => onChange(!checked)} className={`flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 ${checked ? "border-brand-200 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}><span className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300"}`}><Check className={`size-3 ${checked ? "" : "invisible"}`} /></span>{label}</Button>;
+}
+
+/** Local print options are independent of the school's reusable Admin templates. */
 export function ExamPrintPage({ examId }: { examId?: string }) {
   const tenant = useTenant();
   const [data, setData] = useState<Loaded | null>(null);
@@ -25,12 +29,14 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState("");
   const [versionCount, setVersionCount] = useState(1);
+  const [firstCode, setFirstCode] = useState(101);
   const [showSheet, setShowSheet] = useState(true);
   const [showKey, setShowKey] = useState(true);
-  const [templates, setTemplates] = useState<ExamPrintTemplate[]>([]);
-  const [templateId, setTemplateId] = useState("");
-  const [config, setConfig] = useState<ExamPrintTemplateConfig>(defaultExamPrintConfig);
-  const [adjusting, setAdjusting] = useState(false);
+  const [showTitle, setShowTitle] = useState(true);
+  const [showSubject, setShowSubject] = useState(true);
+  const [showDuration, setShowDuration] = useState(true);
+  const [showFooter, setShowFooter] = useState(false);
+  const [config, setConfig] = useState<ExamPrintTemplateConfig>({ ...defaultExamPrintConfig, dateMode: "HIDDEN" });
 
   useEffect(() => {
     let active = true;
@@ -38,101 +44,96 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
     async function load(): Promise<Loaded> {
       if (examId) {
         const exam = await examService.getExamById(examId);
-        const questions = paperQuestionsFromExam(exam.questions);
-        return { title: exam.title, subjectName: toVietnameseSubjectName(exam.subjectName), minutes: exam.settings.durationMinutes, startsAt: exam.settings.startsAt, questions };
+        return { title: exam.title, subjectName: toVietnameseSubjectName(exam.subjectName), minutes: exam.settings.durationMinutes, startsAt: exam.settings.startsAt, questions: paperQuestionsFromExam(exam.questions) };
       }
       const draft = loadPrintDraft();
       if (!draft) throw new Error("Không còn dữ liệu bộ đề để in. Hãy mở lại từ trang tạo bộ đề AI.");
-      const questions = await Promise.all(
-        draft.items.map(async (item) => {
-          const q = await questionBankService.getQuestionById(item.questionId);
-          const imageUrl = q.imageEnabled ? (await questionBankService.getQuestionImage(q.id)).url : null;
-          if (q.imageEnabled && !imageUrl) throw new Error("Không tải được ảnh câu hỏi. Vui lòng tải lại trước khi in.");
-          return { id: q.id, type: q.type, content: q.content, options: q.options, correctOptionIds: q.correctOptionIds, explanation: q.explanation, imageEnabled: q.imageEnabled, imageUrl, points: item.points } satisfies PaperQuestion;
-        }),
-      );
+      const questions = await Promise.all(draft.items.map(async item => {
+        const q = await questionBankService.getQuestionById(item.questionId);
+        const imageUrl = q.imageEnabled ? (await questionBankService.getQuestionImage(q.id)).url : null;
+        if (q.imageEnabled && !imageUrl) throw new Error("Không tải được ảnh câu hỏi. Vui lòng tải lại trước khi in.");
+        return { id: q.id, type: q.type, content: q.content, options: q.options, correctOptionIds: q.correctOptionIds, explanation: q.explanation, imageEnabled: q.imageEnabled, imageLayout: q.imageLayout, imageUrl, points: item.points } satisfies PaperQuestion;
+      }));
       if (!questions.length) throw new Error("Bộ đề chưa có câu hỏi để in.");
       return { title: draft.title, subjectName: draft.subjectName, minutes: draft.minutes, questions };
     }
-    Promise.all([load(), examPrintTemplateService.list()])
-      .then(async ([value, templateItems]) => {
-        const images = new Map<string, Promise<string>>();
-        const questions = await Promise.all(value.questions.map(async (question) => {
-          if (!question.imageEnabled || !question.imageUrl) return question;
-          if (!images.has(question.imageUrl)) images.set(question.imageUrl, prepareQuestionImageForPrint(question.imageUrl));
-          return { ...question, imageUrl: await images.get(question.imageUrl) };
-        }));
-        if (active) {
-          setData({ ...value, questions }); setTemplates(templateItems);
-          const selected = templateItems.find(item => item.isDefault) ?? templateItems[0];
-          setTemplateId(selected?.id ?? ""); setConfig(selected?.config ?? defaultExamPrintConfig);
-          setShowSheet(selected?.config.showAnswerSheet ?? true); setShowKey(selected?.config.showAnswerKey ?? true);
-        }
-      })
-      .catch((cause) => active && setError(cause instanceof Error ? cause.message : "Không tải được đề để in"));
-    return () => {
-      active = false;
-    };
+    load().then(async value => {
+      await document.fonts?.ready;
+      const questions = await Promise.all(value.questions.map(prepareQuestionForPrint));
+      if (active) setData({ ...value, questions });
+    }).catch(cause => active && setError(cause instanceof Error ? cause.message : "Không tải được đề để in"));
+    return () => { active = false; };
   }, [examId]);
 
+  const valid = validExamPrintConfig({ ...config, durationMinutes: showDuration ? config.durationMinutes : 0 }) && (!config.showCode || Number.isInteger(firstCode) && firstCode >= 1 && firstCode + versionCount - 1 <= 9999);
   async function print() {
-    if (printing || !validExamPrintConfig(config)) return;
+    if (printing || !valid) return;
     setPrinting(true); setPrintError("");
     try {
       await document.fonts.ready;
-      await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(".print-paper img")).map((image) => image.decode()));
+      await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(".print-paper img")).map(image => image.decode()));
       window.print();
-    } catch {
-      setPrintError("Chưa tải được đầy đủ ảnh hoặc phông chữ. Vui lòng tải lại trang trước khi in.");
-    } finally { setPrinting(false); }
+    } catch { setPrintError("Chưa tải được đầy đủ ảnh hoặc phông chữ. Vui lòng tải lại trang trước khi in."); }
+    finally { setPrinting(false); }
   }
 
-  const versions = useMemo(() => (data ? buildPaper(data.questions, versionCount) : []), [data, versionCount]);
-  function selectTemplate(id: string) {
-    const template = templates.find(item => item.id === id);
-    const next = template?.config ?? defaultExamPrintConfig;
-    setTemplateId(id); setConfig(next); setShowSheet(next.showAnswerSheet); setShowKey(next.showAnswerKey);
-  }
+  const versions = useMemo(() => data ? buildPaper(data.questions, versionCount, Number.isInteger(firstCode) ? firstCode : 101) : [], [data, versionCount, firstCode]);
   function update<K extends keyof ExamPrintTemplateConfig>(key: K, value: ExamPrintTemplateConfig[K]) { setConfig(current => ({ ...current, [key]: value })); }
-  const meta = data ? examPrintMeta(config, data, tenant?.branding.displayName || tenant?.name || "", tenant?.branding.timezone) : null;
+  const schoolName = tenant?.branding.displayName || tenant?.name || "";
+  const meta = data ? { ...examPrintMeta(config, data, schoolName, tenant?.branding.timezone), showTitle, showSubject, showDuration, footerText: showFooter ? config.footerText : "" } : null;
+  const fallback = data ? examPrintMeta({ ...config, dateMode: "EXAM", timeMode: "EXAM" }, { ...data, startsAt: data.startsAt || new Date().toISOString() }, schoolName, tenant?.branding.timezone) : null;
 
   if (error) return <AssessmentShell><ErrorPanel message={error} /></AssessmentShell>;
-  if (!data) return <AssessmentShell><LoadingPanel /></AssessmentShell>;
-  return (
-    <AssessmentShell>
-      <div className="space-y-5">
-        <form onSubmit={event => { event.preventDefault(); void print(); }} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 print:hidden">
-          <div className="flex flex-wrap items-end gap-4">
-          <div className="min-w-56 flex-1">
-            <CustomSelect label="Mẫu đề của trường" value={templateId} options={templates.length ? templates.map(item => ({ value: item.id, label: `${item.name}${item.isDefault ? " · Mặc định" : ""}` })) : [{ value: "", label: "Mẫu đề chung" }]} onValueChange={selectTemplate} />
-          </div>
-          <div className="min-w-48">
-            <CustomSelect
-              label="Số mã đề"
-              value={String(versionCount)}
-              options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: n === 1 ? "1 mã đề (giữ nguyên thứ tự)" : `${n} mã đề (đảo câu và đáp án)` }))}
-              onValueChange={(value) => setVersionCount(Number(value))}
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Checkbox checked={showSheet} onChange={(event) => setShowSheet(event.target.checked)} /> Kèm phiếu trả lời</label>
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Checkbox checked={showKey} onChange={(event) => setShowKey(event.target.checked)} /> Kèm đáp án và hướng dẫn giải</label>
-          <Button variant="outline" onClick={() => setAdjusting(value => !value)} aria-expanded={adjusting}>{adjusting ? "Thu gọn" : "Chỉnh thông tin bản in"}</Button>
-          <Button type="submit" className="ml-auto" disabled={printing || !validExamPrintConfig(config)}><Printer className="size-4" /> {printing ? "Đang chuẩn bị bản in…" : "In đề / Lưu PDF"}</Button>
-          </div>
-          {adjusting && meta ? <fieldset disabled={printing} className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Input label="Tiêu đề bản in" value={config.title} maxLength={200} placeholder={data.title} onChange={e => update("title", e.target.value)} />
-            <CustomSelect label="Tên trường" value={config.schoolMode} options={[{ value: "CURRENT", label: "Tên trường hiện tại" }, { value: "HIDDEN", label: "Không hiển thị tên trường" }, { value: "CUSTOM", label: "Tên tùy chỉnh" }]} onValueChange={value => update("schoolMode", value as SchoolNameMode)} />
-            {config.schoolMode === "CUSTOM" ? <Input label="Tên trường tùy chỉnh" required maxLength={200} value={config.customSchoolName} onChange={e => update("customSchoolName", e.target.value)} /> : null}
-            <DateInput label="Ngày kiểm tra trên bản in" type="date" value={config.dateMode === "HIDDEN" ? "" : config.dateMode === "CUSTOM" ? config.customDate : meta.examDate?.split("/").reverse().join("-") || ""} onChange={e => setConfig(current => ({ ...current, dateMode: e.target.value ? "CUSTOM" : "HIDDEN", customDate: e.target.value }))} />
-            <DateInput label="Giờ bắt đầu trên bản in" type="time" value={meta.examTime ?? ""} onChange={e => setConfig(current => ({ ...current, timeMode: e.target.value ? "CUSTOM" : "HIDDEN", customTime: e.target.value }))} />
-            <Input label="Thời lượng trên bản in (phút)" type="number" min={1} max={1440} required value={config.durationMinutes || data.minutes} onChange={e => update("durationMinutes", Number(e.target.value))} />
-            <p className="text-xs text-slate-500 sm:col-span-2 xl:col-span-3">Chỉ thay đổi bản in hiện tại; lịch làm bài online và mẫu dùng chung không thay đổi. Xóa ngày hoặc giờ để ẩn thông tin đó.</p>
-          </fieldset> : null}
-          {printError ? <p role="alert" className="w-full text-sm text-rose-700">{printError}</p> : null}
-          <p className="w-full text-xs text-slate-500">Mẹo: khi in, bỏ chọn &ldquo;Đầu trang và chân trang&rdquo; và chọn khổ A4. Trang đáp án nên chỉ giáo viên giữ.</p>
-        </form>
-        {meta ? <ExamPaper versions={versions} meta={meta} showKey={showKey} showSheet={showSheet} /> : null}
+  if (!data || !meta) return <AssessmentShell><LoadingPanel /></AssessmentShell>;
+  return <AssessmentShell>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div><h1 className="text-lg font-bold text-slate-900">Chuẩn bị bản in</h1><p className="mt-1 text-sm text-slate-500">Tích thông tin muốn hiển thị và xem thay đổi ngay trên đề.</p></div>
+        <Button onClick={() => void print()} disabled={printing || !valid}><Printer className="size-4" />{printing ? "Đang chuẩn bị…" : "In đề / Lưu PDF"}</Button>
       </div>
-    </AssessmentShell>
-  );
+      {printError ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 print:hidden">{printError}</p> : null}
+      <div className="grid items-start gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
+        <form onSubmit={event => { event.preventDefault(); void print(); }} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-card print:hidden">
+          <fieldset disabled={printing} className="min-w-0 divide-y divide-slate-100">
+            <section className="space-y-4 p-4">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900"><SlidersHorizontal className="size-4 text-brand-600" />Thông tin trên đề</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <PrintOption label="Tên trường" checked={config.schoolMode !== "HIDDEN"} onChange={v => update("schoolMode", v ? "CURRENT" : "HIDDEN")} />
+                <PrintOption label="Loại kiểm tra" checked={showTitle} onChange={setShowTitle} />
+                <PrintOption label="Môn học" checked={showSubject} onChange={setShowSubject} />
+                <PrintOption label="Thời lượng" checked={showDuration} onChange={setShowDuration} />
+                <PrintOption label="Ngày kiểm tra" checked={config.dateMode !== "HIDDEN"} onChange={v => setConfig(c => ({ ...c, dateMode: v ? "CUSTOM" : "HIDDEN", customDate: c.customDate || fallback?.examDate?.split("/").reverse().join("-") || "" }))} />
+                <PrintOption label="Giờ bắt đầu" checked={config.timeMode !== "HIDDEN"} onChange={v => setConfig(c => ({ ...c, timeMode: v ? "CUSTOM" : "HIDDEN", customTime: c.customTime || fallback?.examTime || "08:00" }))} />
+                <PrintOption label="Mã đề" checked={config.showCode} onChange={v => update("showCode", v)} />
+                <PrintOption label="Thông tin HS" checked={config.showCandidateInfo} onChange={v => update("showCandidateInfo", v)} />
+                <PrintOption label="Số câu / điểm" checked={config.showQuestionCount} onChange={v => update("showQuestionCount", v)} />
+                <PrintOption label="Lưu ý cuối đề" checked={showFooter} onChange={setShowFooter} />
+              </div>
+              <div className="space-y-3">
+                {config.schoolMode !== "HIDDEN" ? <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">{schoolName || "Chưa có tên trường"}</div> : null}
+                {showTitle ? <Input label="Loại kiểm tra / tiêu đề" value={config.title} maxLength={200} placeholder={data.title} onChange={e => update("title", e.target.value)} /> : null}
+                {showSubject ? <Input label="Môn học trên đề" value={data.subjectName} readOnly /> : null}
+                {showDuration ? <Input label="Thời gian làm bài (phút)" type="number" min={1} max={1440} required value={config.durationMinutes || data.minutes} onChange={e => update("durationMinutes", e.target.value === "" ? -1 : Number(e.target.value))} /> : null}
+                {config.dateMode !== "HIDDEN" ? <DateInput label="Ngày kiểm tra trên đề" type="date" required value={config.customDate} onChange={e => update("customDate", e.target.value)} /> : null}
+                {config.timeMode !== "HIDDEN" ? <DateInput label="Giờ bắt đầu trên đề" type="time" required value={config.customTime} onChange={e => update("customTime", e.target.value)} /> : null}
+                {config.showCode ? <Input label="Mã đề bắt đầu" type="number" min={1} max={10000 - versionCount} required value={firstCode} onChange={e => setFirstCode(Number(e.target.value))} /> : null}
+                {showFooter ? <Textarea label="Lưu ý cuối đề" rows={3} maxLength={1000} value={config.footerText} onChange={e => update("footerText", e.target.value)} /> : null}
+              </div>
+            </section>
+            <section className="space-y-3 p-4">
+              <h2 className="text-sm font-bold text-slate-900">Bản in và tài liệu kèm theo</h2>
+              <CustomSelect label="Số phiên bản đề" value={String(versionCount)} options={[1, 2, 3, 4].map(n => ({ value: String(n), label: n === 1 ? "1 đề · giữ nguyên thứ tự" : `${n} đề · đảo câu và đáp án` }))} onValueChange={v => setVersionCount(Number(v))} />
+              <CustomSelect label="Cỡ chữ" value={String(config.fontSize)} options={[12, 13, 14].map(n => ({ value: String(n), label: `Times New Roman · ${n} pt` }))} onValueChange={v => update("fontSize", Number(v))} />
+              <div className="grid gap-2"><PrintOption label="Kèm phiếu trả lời" checked={showSheet} onChange={setShowSheet} /><PrintOption label="Kèm đáp án và hướng dẫn giải" checked={showKey} onChange={setShowKey} /></div>
+              <p className="text-xs leading-5 text-slate-500">Khổ A4. Tắt đầu trang và chân trang của trình duyệt khi in.</p>
+            </section>
+          </fieldset>
+        </form>
+        <div className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500 print:hidden"><span>Bản xem trước</span><span>{data.questions.length} câu · {versionCount} phiên bản · A4</span></div>
+          <ExamPaper versions={versions} meta={meta} showKey={showKey} showSheet={showSheet} />
+        </div>
+      </div>
+    </div>
+  </AssessmentShell>;
 }

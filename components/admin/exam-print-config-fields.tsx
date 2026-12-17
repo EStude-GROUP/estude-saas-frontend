@@ -1,5 +1,8 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { EXAM_TEMPLATE_PRESETS, presetConfig } from "@/lib/exam-template-presets";
+import { formatPoints } from "@/lib/thpt";
 import { DateInput } from "@/components/ui/date-input";
 import { Checkbox, CustomSelect, Input, Textarea } from "@/components/ui/form-control";
 import type { ExamPrintTemplateConfig, PrintDateMode, SchoolNameMode } from "@/lib/exam-print-templates";
@@ -11,8 +14,26 @@ export function ExamPrintConfigFields({ value, onChange, disabled = false, schoo
   schoolName: string;
 }) {
   const update = <K extends keyof ExamPrintTemplateConfig>(key: K, next: ExamPrintTemplateConfig[K]) => onChange({ ...value, [key]: next });
+  const sections = value.sections ?? presetConfig("CHECK_45")!.sections;
+  const setSection = (index: number, patch: Partial<(typeof sections)[number]>) => onChange({ ...value, structureCode: "CUSTOM", sections: sections.map((s,i)=> i===index ? { ...s,...patch } : s) });
   return <fieldset disabled={disabled} className="min-w-0 space-y-5">
     <section className="space-y-3">
+      <h3 className="text-sm font-bold text-slate-900">Cấu trúc và dữ liệu mẫu</h3>
+      <CustomSelect label="Áp dụng cấu trúc gợi ý" value={value.structureCode || "CHECK_45"} options={[{value:"CUSTOM",label:"Tùy chỉnh"},...EXAM_TEMPLATE_PRESETS.map(p=>({value:p.code,label:`${p.name} · ${p.minutes} phút`}))]} onValueChange={code=>{const p=presetConfig(code); if(p)onChange({...value,structureCode:p.code,structureNote:p.note,subjectName:p.subjectName,title:p.title,durationMinutes:p.minutes,sections:structuredClone(p.sections)});else update("structureCode",code);}} />
+      <Input label="Môn học minh họa" maxLength={100} value={value.subjectName || "Toán học"} onChange={e=>update("subjectName",e.target.value)} />
+      {value.structureCode?.startsWith("THPT_") ? <a className="block text-xs font-semibold text-brand-700 underline underline-offset-2" href="https://sontaythuong.quangngai.gov.vn/upload/2007044/20261005/QD764-BGDDTsigned-1.pdf" target="_blank" rel="noreferrer">Cấu trúc theo Quyết định 764/QĐ-BGDĐT</a> : null}
+      {value.structureNote ? <p className="rounded-lg bg-brand-50 p-3 text-xs leading-5 text-brand-700">{value.structureNote}</p> : null}
+      <p className="text-sm font-semibold text-slate-700">{sections.reduce((n,s)=>n+s.count,0)} câu · {sections.length} phần · {formatPoints(sections.reduce((n,s)=>n+s.points,0))} điểm</p>
+      {sections.map((s,index)=><div key={index} className="space-y-3 rounded-lg border border-slate-200 p-3">
+        <div className="flex items-center justify-between gap-2"><span className="text-xs font-bold text-brand-700">PHẦN {index+1}</span><Button size="sm" variant="ghost" onClick={()=>onChange({...value,structureCode:"CUSTOM",sections:sections.filter((_,i)=>i!==index)})}>Bỏ phần</Button></div>
+        <Input label={`Tên phần ${index+1}`} value={s.title} maxLength={200} onChange={e=>setSection(index,{title:e.target.value})} />
+        <CustomSelect label={`Dạng câu phần ${index+1}`} value={s.type} options={[{value:"SINGLE_CHOICE",label:"Trắc nghiệm 4 phương án"},{value:"TRUE_FALSE_SET",label:"Đúng / sai (4 ý)"},{value:"SHORT_ANSWER",label:"Trả lời ngắn"},{value:"ESSAY",label:"Tự luận"}]} onValueChange={type=>setSection(index,{type:type as typeof s.type})} />
+        <div className="grid grid-cols-2 gap-3"><Input label={`Số câu phần ${index+1}`} type="number" min={1} max={200} required value={s.count} onChange={e=>setSection(index,{count:Number(e.target.value)})} /><Input label={`Tổng điểm phần ${index+1}`} type="number" min={0.01} max={100} step={0.01} required value={s.points} onChange={e=>setSection(index,{points:Number(e.target.value)})} /></div>
+        <Textarea label={`Hướng dẫn phần ${index+1}`} rows={2} maxLength={2000} value={s.instruction} onChange={e=>setSection(index,{instruction:e.target.value})} />
+      </div>)}
+      <Button variant="outline" size="sm" disabled={disabled || sections.length>=10} onClick={()=>onChange({...value,structureCode:"CUSTOM",sections:[...sections,{title:"Phần mới",instruction:"",type:"SINGLE_CHOICE",count:1,points:1}]})}>Thêm phần thi</Button>
+    </section>
+    <section className="space-y-3 border-t border-slate-100 pt-4">
       <h3 className="text-sm font-bold text-slate-900">Đầu đề và tên trường</h3>
       <Input label="Tiêu đề trên bản in" value={value.title} maxLength={200} placeholder="Để trống để lấy tên bài kiểm tra" onChange={e => update("title", e.target.value)} />
       <Input label="Dòng phụ / năm học" value={value.subtitle} maxLength={200} placeholder="Ví dụ: Năm học 2026–2027" onChange={e => update("subtitle", e.target.value)} />

@@ -23,6 +23,7 @@ export interface Question {
   topicName: string;
   content: string;
   imageEnabled?: boolean;
+  imageLayout?: "QUESTION" | "FIGURE";
   imageUrl?: string | null;
   keyword?: string | null;
   type: QuestionType;
@@ -597,6 +598,7 @@ export interface ExamAnswerFile {
 export interface ExamQuestion {
   explanation?: string;
   imageEnabled?: boolean;
+  imageLayout?: "QUESTION" | "FIGURE";
   imageUrl?: string | null;
   /** Essay questions only; anything else is answered on screen. */
   answerMode?: EssayAnswerMode;
@@ -621,6 +623,7 @@ export interface ExamQuestion {
     content: string;
     imageUrl?: string | null;
     imageEnabled?: boolean;
+    imageLayout?: "QUESTION" | "FIGURE";
     type: QuestionType;
     answerMode?: EssayAnswerMode;
     options: QuestionOption[];
@@ -1352,6 +1355,7 @@ export interface AssessmentEvidence {
     type: QuestionType;
     difficulty: string;
     imageEnabled?: boolean;
+    imageLayout?: "QUESTION" | "FIGURE";
     imageUrl?: string | null;
     options: Array<{ id: string; label: string; text: string }>;
     correctOptionIds: string[];

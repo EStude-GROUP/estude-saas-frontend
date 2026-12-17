@@ -3,7 +3,19 @@ import type { PaperMeta } from "@/components/assessment/exam-paper";
 
 export type SchoolNameMode = "CURRENT" | "HIDDEN" | "CUSTOM";
 export type PrintDateMode = "EXAM" | "HIDDEN" | "CUSTOM";
+export interface ExamPrintSection {
+  title: string;
+  instruction: string;
+  type: "SINGLE_CHOICE" | "TRUE_FALSE_SET" | "SHORT_ANSWER" | "ESSAY";
+  count: number;
+  /** Total points for the section, not points per question. */
+  points: number;
+}
 export interface ExamPrintTemplateConfig {
+  subjectName?: string;
+  structureCode?: string;
+  structureNote?: string;
+  sections?: ExamPrintSection[];
   title: string;
   subtitle: string;
   schoolMode: SchoolNameMode;
@@ -42,6 +54,8 @@ export const defaultExamPrintConfig: ExamPrintTemplateConfig = {
 };
 
 export function validExamPrintConfig(config: ExamPrintTemplateConfig): boolean {
+  const sections = config.sections ?? [];
+  if ((config.subjectName?.length ?? 0) > 100 || (config.structureCode?.length ?? 0)>50 || (config.structureNote?.length ?? 0)>1000 || sections.length>10 || sections.reduce((sum,s)=>sum+s.count,0)>200 || sections.some(s=>!s.title.trim() || s.title.length>200 || s.instruction.length>2000 || !["SINGLE_CHOICE","TRUE_FALSE_SET","SHORT_ANSWER","ESSAY"].includes(s.type) || !Number.isInteger(s.count) || s.count<1 || s.count>200 || !Number.isFinite(s.points) || s.points<=0 || s.points>100)) return false;
   const date = config.customDate;
   const validDate = !date || /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
   return [config.title, config.subtitle, config.customSchoolName].every((value) => value.length <= 200) && config.footerText.length <= 1000 &&

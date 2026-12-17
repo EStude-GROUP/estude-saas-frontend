@@ -42,3 +42,25 @@ test('legacy print cleanup crops only the known decoration and leaves the stored
  global.Image=class{async decode(){throw Error('CORS blocked');}};
  assert.equal(await prepareQuestionImageForPrint('https://fixture/photo.png'),'https://fixture/photo.png');
 });
+
+test('illustrations leave question text selectable and use a separate centered image',()=>{
+ const q={id:'figure',type:'SINGLE_CHOICE',content:'Cho hàm số y = x².',options:[],correctOptionIds:[],points:10,imageEnabled:true,imageLayout:'FIGURE',imageUrl:'https://fixture/figure.png'};
+ const markup=renderToStaticMarkup(React.createElement(ExamPaper,{versions:[{code:'101',parts:[{part:1,title:'Phần I',instruction:'',questions:[q]}]}],meta:{title:'Đề',subjectName:'Toán',minutes:15},showKey:false,showSheet:false}));
+ assert.equal((markup.match(/Cho hàm số y = x²\./g)||[]).length,1);assert.match(markup,/alt="Hình minh họa câu 1"/);assert.match(markup,/whitespace-pre-line/);
+});
+test('all optional header fields can be removed from question, answer and answer-sheet pages',()=>{
+ const markup=renderToStaticMarkup(React.createElement(ExamPaper,{versions:[{code:'101',parts:[{part:1,title:'Phần I',instruction:'',questions:[{id:'q',type:'SINGLE_CHOICE',content:'Nội dung',options:[{id:'a',text:'Một'}],correctOptionIds:['a'],points:10}]}]}],meta:{title:'Tên bí mật',subjectName:'Môn bí mật',minutes:45,showTitle:false,showSubject:false,showDuration:false,showCode:false,showQuestionCount:false,showCandidateInfo:false,footerText:''},showKey:true,showSheet:true}));
+ assert.doesNotMatch(markup,/Tên bí mật|Môn bí mật|Thời gian làm bài|Mã đề|Họ và tên|<header/);
+});
+test('known legacy AI cards split at the exact drawing offset, while arbitrary dimensions are rejected',()=>{
+ const {legacyFigureCrop}=require('../lib/print-question-image.ts');
+ assert.deepEqual(legacyFigureCrop(884,'Câu hỏi mẫu',s=>s.length*10),{x:80,y:244,width:1040,height:580});
+ assert.equal(legacyFigureCrop(800,'Câu hỏi mẫu',s=>s.length*10),null);
+});
+test('figure-only exports contain no question text or brand header',()=>{
+ const {paintFigureImage}=require('../lib/question-image.ts');const words=[];
+ const ctx={fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText:t=>words.push(t),setLineDash(){},measureText:t=>({width:t.length*8})};
+ const canvas={getContext:()=>ctx};
+ assert.equal(paintFigureImage(canvas,{kind:'DIAGRAM',shapes:[{type:'TEXT',x:1,y:1,label:'F'}],caption:'Sơ đồ lực'}),true);
+ assert.deepEqual(words,['F','Sơ đồ lực']);assert.ok(canvas.width>1000);assert.equal(paintFigureImage(canvas,{kind:'NONE'}),false);
+});
