@@ -92,6 +92,7 @@ export function AiExamSetPage() {
   const progressRef = useRef(progress);
   progressRef.current = progress;
   const polling = useRef<Set<string>>(new Set());
+  const nextRequestAt = useRef<Record<string, number>>({});
   const approvalInFlight = useRef(false);
   const loadedWorkspaceKey = useRef("");
 
@@ -184,6 +185,7 @@ export function AiExamSetPage() {
     async function advance(sectionKey: string) {
       const unit = unitsOf(sectionKey).find((candidate) => progressRef.current[candidate.key]?.job?.status !== "READY");
       if (!unit) return;
+      if ((nextRequestAt.current[unit.key] ?? 0) > Date.now()) return;
       const known = progressRef.current[unit.key]?.job;
       if (!jobIds.current[unit.key]) {
         if (creating.current.has(unit.key) || (createFailures.current[unit.key] ?? 0) >= 3) return;
@@ -214,7 +216,8 @@ export function AiExamSetPage() {
           if (cancelled) return;
           // Capacity errors wait for another job to finish; permission/validation
           // errors are shown immediately instead of disguised as queueing.
-          const capacity = cause instanceof ApiError && cause.status === 429;
+          const capacity = cause instanceof ApiError && (cause.status === 429 || cause.status === 409 && /3 bộ câu hỏi/.test(cause.message));
+          if (capacity) nextRequestAt.current[unit.key] = Date.now() + Math.max(4, cause.retryAfterSeconds ?? 8) * 1000;
           createFailures.current[unit.key] = capacity ? 0 : 3;
           setProgress((current) => ({ ...current, [unit.key]: { job: null, error: capacity ? "Đang chờ lượt tạo còn trống…" : message(cause, "Không thể tạo phần này") } }));
         } finally {
@@ -231,6 +234,7 @@ export function AiExamSetPage() {
         setProgress((current) => ({ ...current, [unit.key]: { job, error: "" } }));
         if (job.status === "READY") setQuestions((current) => ({ ...current, [unit.key]: job.questions ?? [] }));
       } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 429) nextRequestAt.current[unit.key] = Date.now() + Math.max(8, cause.retryAfterSeconds ?? 30) * 1000;
         if (!cancelled) setProgress((current) => ({ ...current, [unit.key]: { job: current[unit.key]?.job ?? null, error: message(cause, "Không đọc được tiến độ") } }));
       } finally {
         polling.current.delete(unit.key);
@@ -266,6 +270,7 @@ export function AiExamSetPage() {
     jobKeys.current = Object.fromEntries(nextPlan.map((unit) => [unit.key, crypto.randomUUID()]));
     jobIds.current = {};
     createFailures.current = {};
+    nextRequestAt.current = {};
     setProgress({});
     setQuestions({});
     setDone(null); setFolder(null);
@@ -276,6 +281,7 @@ export function AiExamSetPage() {
   function newSet() {
     setNewSetOpen(false); setPhase("setup"); setProgress({}); setQuestions({}); setPlan([]); setDone(null); setFolder(null); setError("");
     jobKeys.current = {}; jobIds.current = {}; createFailures.current = {};
+    nextRequestAt.current = {};
     setMaterialId(""); setFocus(""); setCustomizing(false);
     if (subject) { applyBlueprint(suggestBlueprint(subjectName)); setTitle(`Đề luyện tập ${subjectName}`); }
   }
@@ -285,6 +291,7 @@ export function AiExamSetPage() {
     markBusy(unit.key, true);
     setError("");
     createFailures.current[unit.key] = 0;
+    nextRequestAt.current[unit.key] = 0;
     try {
       if (jobIds.current[unit.key]) {
         const job = await aiQuestionService.retryJob(jobIds.current[unit.key]);
@@ -479,7 +486,7 @@ export function AiExamSetPage() {
                           <span className="text-slate-700">
                             {unit.count} câu · {DIFFICULTY_LABELS[unit.difficulty]}
                             <span className="ml-2 text-xs text-slate-500">
-                              {failed ? `Lỗi: ${job?.errorCode ?? progress[unit.key]?.error ?? "không rõ"}` : job?.status === "READY" ? "Hoàn tất" : job ? `Đã xong ${job.completed}/${job.quantity} câu` : progress[unit.key]?.error || "Chờ đến lượt"}
+                              {failed ? `Lỗi: ${job?.errorCode ?? progress[unit.key]?.error ?? "không rõ"}` : job?.status === "READY" ? "Hoàn tất" : progress[unit.key]?.error || (job ? `Đã xong ${job.completed}/${job.quantity} câu` : "Chờ đến lượt")}
                             </span>
                           </span>
                           {job?.status === "READY" ? <CheckCircle2 className="size-4 text-emerald-600" aria-label="Hoàn tất" /> : failed ? <Button size="sm" variant="outline" disabled={busyIds.has(unit.key)} onClick={() => void retry(unit)}><RefreshCw className="size-4" /> Thử lại</Button> : job ? <LoaderCircle className="size-4 animate-spin text-brand-600" aria-label="Đang tạo" /> : null}

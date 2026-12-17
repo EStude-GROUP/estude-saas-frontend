@@ -110,9 +110,10 @@ test('state is scoped to the teacher, malformed storage is ignored, and empty as
 });
 
 test('capacity errors retry only on the polling interval and reuse their original request keys',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
  const f=await setup(t,{createError:new ApiError('Đang đủ lượt tạo',429)});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
  assert.match(f.text(),/Đang chờ lượt tạo còn trống/);assert.equal(f.calls.create.length,2);
- const keys=f.calls.create.map(c=>c.key);await f.tick();assert.equal(f.calls.create.length,4);assert.deepEqual(f.calls.create.slice(2).map(c=>c.key),keys);
+ const keys=f.calls.create.map(c=>c.key);await f.tick();assert.equal(f.calls.create.length,2);now+=9000;await f.tick();assert.equal(f.calls.create.length,4);assert.deepEqual(f.calls.create.slice(2).map(c=>c.key),keys);
 });
 test('editing structure updates the summary and blocks invalid question counts',async t=>{
  const f=await setup(t);await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();
@@ -122,4 +123,12 @@ test('editing structure updates the summary and blocks invalid question counts',
 });
 test('corrupted and unavailable browser storage do not prevent a usable setup screen',async t=>{
  const f=await setup(t,{storageFailure:true});assert.match(f.text(),/Trình duyệt không lưu được trạng thái/);await f.change('Tài liệu nguồn (PDF)','pdf');assert.equal(f.button('Tạo bộ đề').props.disabled,false);
+});
+
+test('rate-limited progress reads back off rather than generating a burst of requests',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ const f=await setup(t,{jobStatus:'QUEUED',getJob:()=>{throw new ApiError('Quá nhiều yêu cầu, đang chờ cập nhật',429);}});
+ await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();await f.tick();assert.equal(f.calls.reads.length,2);
+ await f.tick();await f.tick();assert.equal(f.calls.reads.length,2);assert.match(f.text(),/Quá nhiều yêu cầu/);
+ now+=31000;await f.tick();assert.equal(f.calls.reads.length,4);
 });
