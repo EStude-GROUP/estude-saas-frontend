@@ -40,6 +40,7 @@ import { StudentDetailPanel } from "@/components/admin/student-detail-panel";
 import { AcademicDataPanel } from "@/components/admin/academic-data-panel";
 import { SubjectManagementPanel } from "@/components/admin/subject-management-panel";
 import { ClassManagementPanel } from "@/components/admin/class-management-panel";
+import { ExamPrintTemplatesPanel } from "@/components/admin/exam-print-templates-panel";
 import { AiDifficultySettingsPanel } from "@/components/admin/ai-difficulty-settings-panel";
 import { BillingPanel } from "@/components/admin/billing-panel";
 import { AutomaticFeatureNotificationPanel } from "@/components/admin/automatic-feature-notification-panel";
@@ -99,6 +100,7 @@ const staffNavItems = [
 ];
 
 const settingsSubItems = [
+  { label: "Mẫu đề kiểm tra", href: "/admin/settings/exam-templates", section: "exam-templates" },
   {
     label: "Phân quyền động",
     href: "/admin/settings/permissions",
@@ -142,7 +144,7 @@ const settingsSubItems = [
 ] satisfies Array<{
   label: string;
   href: string;
-  section: SystemSettingsSection | "permissions" | "billing" | "notifications" | "ai-question";
+  section: SystemSettingsSection | "permissions" | "billing" | "notifications" | "ai-question" | "exam-templates";
 }>;
 
 const userSubItems = [
@@ -762,6 +764,8 @@ export function StaffDashboardView() {
               <ParentStudentLinksPanel />
             ) : isSettingsPage && settingsSection === "permissions" ? (
               <PermissionsPanel />
+            ) : isSettingsPage && settingsSection === "exam-templates" ? (
+              <ExamPrintTemplatesPanel />
             ) : isSettingsPage && settingsSection === "ai-question" ? (
               <AiDifficultySettingsPanel />
             ) : isSettingsPage && settingsSection === "notifications" ? (

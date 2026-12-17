@@ -1,6 +1,7 @@
 import type { UserRole } from "@/types/auth";
 
 export const MODULE_LINKS = [
+  { href: "/admin/settings/exam-templates", label: "Mẫu đề kiểm tra", permission: "system_settings.read" },
   { href: "/student/calendar", label: "Lịch học tập", permission: "learning.read" },
   {
     href: "/admin/dashboard",

@@ -7,6 +7,14 @@ export interface PaperMeta {
   subjectName: string;
   minutes: number;
   schoolName?: string;
+  subtitle?: string;
+  examDate?: string;
+  examTime?: string;
+  fontSize?: number;
+  showCandidateInfo?: boolean;
+  showCode?: boolean;
+  showQuestionCount?: boolean;
+  footerText?: string;
 }
 
 const bubble = "inline-grid size-[18px] place-items-center rounded-full border border-slate-700 text-[9px] font-bold leading-none";
@@ -55,9 +63,9 @@ function AnswerSheet({ version, meta }: { version: PaperVersion; meta: PaperMeta
   if (!one && !two && !three) return null;
   return (
     <section className="print-sheet break-after-page break-inside-avoid pt-2">
-      <h2 className="text-center text-base font-bold uppercase">Phiếu trả lời — Mã đề {version.code}</h2>
+      <h2 className="text-center text-base font-bold uppercase">Phiếu trả lời{meta.showCode !== false ? ` — Mã đề ${version.code}` : ""}</h2>
       <p className="text-center text-xs">{meta.subjectName} · {meta.title}</p>
-      <p className="mt-3">Họ, tên thí sinh: ................................................ Lớp: .............. Số báo danh: ..............</p>
+      {meta.showCandidateInfo !== false ? <p className="mt-3">Họ, tên thí sinh: ................................................ Lớp: .............. Số báo danh: ..............</p> : null}
       {one ? (
         <div className="mt-4">
           <p className="mb-1 font-bold">PHẦN {partNumber(version, 1)} <span className="font-normal italic">(chọn một phương án, tô kín ô tròn)</span></p>
@@ -117,7 +125,7 @@ function AnswerKey({ version, meta }: { version: PaperVersion; meta: PaperMeta }
   const explained = version.parts.flatMap((part) => part.questions.map((q, index) => ({ part, q, number: index + 1 }))).filter((item) => item.q.explanation?.trim());
   return (
     <section className="print-key break-after-page pt-2">
-      <h2 className="text-center text-base font-bold uppercase">Đáp án — Mã đề {version.code}</h2>
+      <h2 className="text-center text-base font-bold uppercase">Đáp án{meta.showCode !== false ? ` — Mã đề ${version.code}` : ""}</h2>
       <p className="text-center text-xs">{meta.subjectName} · {meta.title}</p>
       {version.parts.map((part) => (
         <div key={part.part} className="mt-3 break-inside-avoid">
@@ -150,33 +158,36 @@ function AnswerKey({ version, meta }: { version: PaperVersion; meta: PaperMeta }
   );
 }
 
-export function ExamPaper({ versions, meta, showKey, showSheet }: { versions: PaperVersion[]; meta: PaperMeta; showKey: boolean; showSheet: boolean }) {
+export function ExamPaper({ versions, meta, showKey, showSheet, preview = false }: { versions: PaperVersion[]; meta: PaperMeta; showKey: boolean; showSheet: boolean; preview?: boolean }) {
   return (
-    <div className="print-paper mx-auto w-full max-w-[794px] bg-white p-6 text-black shadow-card sm:p-10">
+    <div className={`${preview ? "exam-paper-preview" : "print-paper"} mx-auto w-full max-w-[794px] bg-white p-6 text-black shadow-card sm:p-10`} style={{ fontSize: `${meta.fontSize ?? 13}pt` }}>
       {versions.map((version) => {
         const all = version.parts.flatMap((p) => p.questions);
         return (
           <div key={version.code}>
             <section className="break-after-page">
-              <header className="grid grid-cols-[1fr_1.4fr] gap-4 border-b border-black pb-3 text-center">
-                <div>
-                  <p className="font-bold uppercase">{meta.schoolName || "Đề kiểm tra"}</p>
+              <header className={`grid ${meta.schoolName ? "grid-cols-[1fr_1.4fr]" : "grid-cols-1"} gap-4 border-b border-black pb-3 text-center`}>
+                {meta.schoolName ? <div>
+                  <p className="font-bold uppercase">{meta.schoolName}</p>
                   <div className="mx-auto mt-2 w-24 border-t border-black" />
-                  <p className="mt-1 text-xs italic">Đề có {all.length} câu · {formatPoints(paperTotalPoints(all))} điểm</p>
-                </div>
+                  {meta.showQuestionCount !== false ? <p className="mt-1 text-xs italic">Đề có {all.length} câu · {formatPoints(paperTotalPoints(all))} điểm</p> : null}
+                </div> : null}
                 <div>
                   <p className="font-bold uppercase">{meta.title}</p>
+                  {meta.subtitle ? <p className="whitespace-pre-line">{meta.subtitle}</p> : null}
                   <p className="font-bold">Môn: {meta.subjectName}</p>
+                  {meta.examDate || meta.examTime ? <p>{meta.examDate ? `Ngày kiểm tra: ${meta.examDate}` : ""}{meta.examDate && meta.examTime ? " · " : ""}{meta.examTime ? `Giờ bắt đầu: ${meta.examTime}` : ""}</p> : null}
                   <p className="italic">Thời gian làm bài: {meta.minutes} phút, không kể thời gian phát đề</p>
+                  {!meta.schoolName && meta.showQuestionCount !== false ? <p className="mt-1 text-xs italic">Đề có {all.length} câu · {formatPoints(paperTotalPoints(all))} điểm</p> : null}
                 </div>
               </header>
-              <div className="mt-2 flex items-end justify-between gap-4">
-                <p>Họ và tên: ........................................ Lớp: ............ Số báo danh: ............</p>
-                <p className="shrink-0 border border-black px-3 py-0.5 font-bold">Mã đề: {version.code}</p>
-              </div>
+              {meta.showCandidateInfo !== false || meta.showCode !== false ? <div className="mt-2 flex items-end justify-between gap-4">
+                {meta.showCandidateInfo !== false ? <p>Họ và tên: ........................................ Lớp: ............ Số báo danh: ............</p> : <span />}
+                {meta.showCode !== false ? <p className="shrink-0 border border-black px-3 py-0.5 font-bold">Mã đề: {version.code}</p> : null}
+              </div> : null}
               {version.parts.map((part) => <PartBlock key={part.part} part={part} />)}
               <p className="mt-6 text-center font-bold">------ HẾT ------</p>
-              <p className="text-center text-xs italic">Thí sinh không được sử dụng tài liệu. Cán bộ coi kiểm tra không giải thích gì thêm.</p>
+              {meta.footerText !== "" ? <p className="whitespace-pre-line text-center text-xs italic">{meta.footerText ?? "Thí sinh không được sử dụng tài liệu. Cán bộ coi kiểm tra không giải thích gì thêm."}</p> : null}
             </section>
             {showSheet ? <AnswerSheet version={version} meta={meta} /> : null}
             {showKey ? <AnswerKey version={version} meta={meta} /> : null}
