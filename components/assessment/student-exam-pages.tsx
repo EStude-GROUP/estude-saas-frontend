@@ -935,7 +935,7 @@ export function StudentAttemptPage() {
         </div>
       ) : null}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_270px]">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-8">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-card sm:p-6">
           <div className="flex items-center justify-between text-sm">
             <span className="font-black text-brand-700">
               Câu {index + 1} / {orderedQuestions.length}
@@ -953,13 +953,20 @@ export function StudentAttemptPage() {
               {answer.flagged ? "Đã đánh dấu" : "Đánh dấu"}
             </Button>
           </div>
-          <div className="mt-7">
+          <div className="mt-4">
             {currentQuestion.question?.imageLayout === "FIGURE" && currentQuestion.question.imageEnabled && currentQuestion.question.imageUrl ? <p className="mb-4 whitespace-pre-line text-lg font-black leading-8 text-slate-950">Câu {index + 1}. {currentQuestion.question.content}</p> : null}
             {currentQuestion.question?.imageEnabled &&
             currentQuestion.question.imageUrl ? (
               <QuestionImageViewer
+                key={currentQuestion.questionId}
                 src={currentQuestion.question.imageUrl}
                 alt={`Câu hỏi ${index + 1}`}
+                onRefresh={async () => {
+                  const latest = await examAttemptService.getAttempt(params.id);
+                  const url = latest.exam.questions.find((item) => item.questionId === currentQuestion.questionId)?.question?.imageUrl;
+                  if (!url) throw new Error("Không tải được ảnh câu hỏi");
+                  return url;
+                }}
               />
             ) : (
               <p className="text-lg font-black leading-8 text-slate-950">

@@ -31,6 +31,10 @@ function load(filename, api = {}) {
   const originalRequire = loaded.require.bind(loaded);
   loaded.require = (id) => {
     if (id === "@/lib/assessment-api") return api;
+    if (id === "@/lib/portal-navigation") return { useParams: () => ({ id: "attempt" }), useRouter: () => ({ replace() {} }), useSearchParams: () => new URLSearchParams("tab=theory") };
+    if (id === "@/lib/study-analysis-loader") return { loadOrCreateStudentStudyAnalysis: () => api.examAttemptService.getStudyAnalysis() };
+    if (id === "@/components/student/student-shell") return { StudentShell: ({ children }) => React.createElement("main", null, children) };
+    if (id === "@/components/assessment/study-activity-dashboard") return { StudyActivityDashboard: () => null };
     if (id === "@/lib/auth-api") return { ApiError };
     if (id === "next/link")
       return { default: (props) => React.createElement("a", props) };
@@ -732,4 +736,54 @@ test("topic matching and reanalysis cannot overwrite each other's report version
   assert.equal(analysisCalls, 1);
   await act(async () => { releaseAnalysis(view); await flush(); });
   assert.equal(buttons().find(button => textOf(button) === "Phân tích lại").props.disabled, false);
+});
+
+
+test("teacher reanalysis shows progress and a specific failure instead of a success banner", async (t) => {
+  const fallback = analysis();
+  fallback.report.aiStatus = "FALLBACK";
+  fallback.report.analysisScope = "EXAM_GROUNDED";
+  fallback.report.aiIssue = { code: "AI_TIMEOUT", message: "AI chưa trả kết quả trong thời gian cho phép.", retryable: true };
+  let resolve;
+  const { StudentInterventionPanel } = load(
+    "components/assessment/student-intervention-panel.tsx",
+    apiFor(fallback, { createTeacherStudyAnalysis: () => new Promise(done => { resolve = done; }) }),
+  );
+  const renderer = await mount(t, StudentInterventionPanel, props);
+  assert.match(textOf(renderer.toJSON()), /Chỉ dựa trên bài thi/);
+  assert.doesNotMatch(textOf(renderer.toJSON()), /Có tài liệu môn học|Phân tích đã được lưu lúc/);
+  const button = renderer.root.findAllByType("button").find(item => textOf(item) === "Phân tích lại");
+  await act(async () => { button.props.onClick(); await flush(); });
+  assert.match(textOf(renderer.toJSON()), /Đang đọc bài làm, ảnh câu hỏi/);
+  assert.equal(button.props.disabled, true);
+  await act(async () => { resolve(fallback); await flush(); });
+  const notice = renderer.root.findAllByProps({ role: "status" }).map(textOf).join(" ");
+  assert.match(notice, /AI chưa trả kết quả/);
+  assert.doesNotMatch(notice, /Đã phân tích lại và cập nhật báo cáo/);
+  assert.equal(button.props.disabled, false);
+});
+
+
+test("student sees the retry result when AI still cannot create a detailed analysis", async (t) => {
+  const fallback = analysis();
+  fallback.report.aiStatus = "FALLBACK";
+  fallback.report.analysisScope = "EXAM_GROUNDED";
+  fallback.report.aiIssue = { code: "AI_TIMEOUT", message: "AI chưa trả kết quả trong thời gian cho phép.", retryable: true };
+  let resolve, retries = 0;
+  const { StudentStudyAnalysisPage } = load("components/assessment/study-analysis-page.tsx", {
+    examAttemptService: { getStudyAnalysis: async () => fallback, retryStudyAnalysis: () => { retries++; return new Promise(done => { resolve = done; }); } },
+    learningPlanService: { listMine: async () => [] },
+  });
+  const renderer = await mount(t, StudentStudyAnalysisPage);
+  const button = renderer.root.findAllByType("button").find(item => textOf(item).trim() === "Thử lại AI");
+  assert.ok(button);
+  await act(async () => { button.props.onClick(); await flush(); });
+  assert.equal(button.props.disabled, true);
+  assert.match(textOf(button), /Đang thử lại/);
+  await act(async () => { resolve(fallback); await flush(); });
+  assert.equal(retries, 1);
+  const status = renderer.root.findAllByProps({ role: "status" }).map(textOf).join(" ");
+  assert.match(status, /AI chưa trả kết quả/);
+  assert.doesNotMatch(status, /Đã tạo lại phân tích/);
+  assert.equal(button.props.disabled, false);
 });

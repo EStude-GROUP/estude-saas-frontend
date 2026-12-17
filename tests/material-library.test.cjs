@@ -33,7 +33,7 @@ async function setup(t, overrides = {}) {
       },
       bulkAssignMaterials: async (ids, targets) => { writes.push({ ids, targets }); return { assignedCount: targets.length }; },
     } };
-    if (id === "@/lib/course-offering-api") return { courseOfferingApi: { list: async () => courses } };
+    if (id === "@/lib/course-offering-api") return { courseOfferingApi: { list: async () => overrides.courses ?? courses } };
     if (id === "@/lib/subject-localization") return { getVietnameseSubjectName: (value) => value.name };
     if (id === "@/components/ui/button") return { Button: ({ children, permission, ...props }) => { void permission; return React.createElement("button", props, children); } };
     if (id === "@/components/ui/modal") return { Modal: ({ open, children, footer }) => open ? React.createElement("section", { "data-modal": true }, children, footer) : null };
@@ -85,4 +85,19 @@ test("same class and subject in two terms remain separate assignment targets", a
     { classId: "class", subjectId: "history", courseOfferingId: "hk1", topicId: "topic-hk1", lessonId: "lesson-hk1" },
     { classId: "class", subjectId: "history", courseOfferingId: "hk2", topicId: "topic-hk2", lessonId: "lesson-hk2" },
   ] }]);
+});
+
+
+test("assignment labels hide the default group code and keep real groups and school years", async (t) => {
+  const page = await setup(t, { courses: [
+    { ...courses[0], academicYear: { name: "2026–2027" } },
+    { ...courses[1], sectionKey: "NANG_CAO", academicYear: { name: "2026–2027" } },
+  ] });
+  await page.open();
+  const shown = page.json();
+  assert.doesNotMatch(shown, /MAIN/);
+  assert.match(shown, /2026–2027/);
+  assert.match(shown, /Nhóm NANG_CAO/);
+  assert.match(shown, /Học kỳ 1/);
+  assert.match(shown, /Học kỳ 2/);
 });

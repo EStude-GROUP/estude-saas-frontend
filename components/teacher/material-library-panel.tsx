@@ -220,7 +220,8 @@ export function TeacherMaterialLibraryPanel() {
             ...schoolClass,
             courseOfferingId: course.id,
             subjects: [subject],
-            courseLabel: [getVietnameseSubjectName(subject), course.term?.name, course.sectionKey].filter(Boolean).join(" · "),
+            courseLabel: [getVietnameseSubjectName(subject), course.term?.name, course.academicYear?.name,
+              course.sectionKey && course.sectionKey !== "MAIN" ? `Nhóm ${course.sectionKey}` : null].filter(Boolean).join(" · "),
           }] : [];
         });
       // Keep unconverted class/subject assignments without guessing a native group.
@@ -538,7 +539,7 @@ export function TeacherMaterialLibraryPanel() {
         ) : null}
       </Modal>
 
-      <Modal open={isAssignModalOpen} title={`Gán ${selectedIds.length} tài liệu vào lớp`} description="Chọn lớp và học kỳ/nhóm cần gán; dùng chủ đề sẵn có hoặc tạo chủ đề mới." width="max-w-4xl" bodyClassName="max-h-[68vh] overflow-y-auto" onClose={() => !isAssigning && setIsAssignModalOpen(false)} footer={<><Button variant="outline" disabled={isAssigning} onClick={() => setIsAssignModalOpen(false)}>Hủy</Button><Button permission="materials.assign" disabled={isAssigning || isLoadingTargets || Boolean(targetError) || !Object.values(targets).some((target) => target.selected)} onClick={() => void assignMaterials()}>{isAssigning ? <LoaderCircle className="size-4 animate-spin" /> : <FolderInput className="size-4" />}Gán tài liệu</Button></>}>
+      <Modal open={isAssignModalOpen} title={`Gán ${selectedIds.length} tài liệu vào lớp`} description="Chọn lớp, môn học và học kỳ cần gán; dùng chủ đề sẵn có hoặc tạo chủ đề mới." width="max-w-4xl" bodyClassName="max-h-[68vh] overflow-y-auto" onClose={() => !isAssigning && setIsAssignModalOpen(false)} footer={<><Button variant="outline" disabled={isAssigning} onClick={() => setIsAssignModalOpen(false)}>Hủy</Button><Button permission="materials.assign" disabled={isAssigning || isLoadingTargets || Boolean(targetError) || !Object.values(targets).some((target) => target.selected)} onClick={() => void assignMaterials()}>{isAssigning ? <LoaderCircle className="size-4 animate-spin" /> : <FolderInput className="size-4" />}Gán tài liệu</Button></>}>
         {error ? <p className="mb-3 flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm font-semibold text-rose-700"><XCircle className="size-4" />{error}</p> : null}
         {isLoadingTargets ? <p className="flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang tải môn học theo lớp...</p> : targetError ? <p role="alert" className="text-sm text-rose-700">{targetError}</p> : classes.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Bạn chưa được phân công lớp học nào.</p> : <div className="space-y-3">
           {classes.map((schoolClass) => {

@@ -45,6 +45,7 @@ export function StudentInterventionPanel({
   const [analysis, setAnalysis] = useState<TeacherStudyAnalysis | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(true);
   const [analysisError, setAnalysisError] = useState("");
+  const [analysisNotice, setAnalysisNotice] = useState("");
   const [analysisRequest, setAnalysisRequest] = useState(0);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [topicProcessing, setTopicProcessing] = useState(false);
@@ -64,15 +65,18 @@ export function StudentInterventionPanel({
     reanalyzingRef.current = true;
     setReanalyzing(true);
     setAnalysisError("");
+    setAnalysisNotice("");
     try {
-      setAnalysis(
-        await examService.createTeacherStudyAnalysis(
-          examId,
-          studentId,
-          attemptId,
-          true,
-        ),
+      const updated = await examService.createTeacherStudyAnalysis(
+        examId,
+        studentId,
+        attemptId,
+        true,
       );
+      setAnalysis(updated);
+      setAnalysisNotice(updated.report.aiStatus === "READY"
+        ? "Đã phân tích lại và cập nhật báo cáo."
+        : updated.report.aiIssue?.message ?? "Đã cập nhật thống kê; AI vẫn chưa tạo được tổng hợp chi tiết.");
     } catch (cause) {
       setAnalysisError(
         cause instanceof Error
@@ -90,6 +94,7 @@ export function StudentInterventionPanel({
     setAnalysis(null);
     setAnalysisLoading(true);
     setAnalysisError("");
+    setAnalysisNotice("");
     void loadStudyAnalysis(examId, studentId, attemptId)
       .then((study) => {
         if (live) setAnalysis(study);
@@ -113,6 +118,7 @@ export function StudentInterventionPanel({
   const assessmentOnly =
     analysis?.report.analysisScope === "ASSESSMENT_ONLY" ||
     analysis?.report.aiStatus === "SKIPPED_NO_MATERIAL";
+  const examGrounded = analysis?.report.analysisScope === "EXAM_GROUNDED";
   const topicSuggestions = analysis?.report.topicSuggestions ?? [];
   const reviewedTopicKeys = new Set(
     analysis?.reviews
@@ -165,6 +171,8 @@ export function StudentInterventionPanel({
           từ bài làm này.
         </p>
       ) : null}
+      {reanalyzing ? <p role="status" className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">Đang đọc bài làm, ảnh câu hỏi và tạo lại nhận định. Kết quả sẽ cập nhật tại đây khi hoàn tất.</p> : null}
+      {analysisNotice && !reanalyzing ? <p role="status" className={`rounded-xl px-4 py-3 text-sm ${analysis?.report.aiStatus === "READY" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{analysisNotice}</p> : null}
       {analysisError ? (
         <div
           role="alert"
@@ -186,7 +194,7 @@ export function StudentInterventionPanel({
             role="status"
             className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
           >
-            Phân tích đã được lưu lúc{" "}
+            {analysis.report.aiStatus === "FALLBACK" ? "Thống kê bài làm đã được lưu lúc " : "Phân tích đã được lưu lúc "}
             {new Date(analysis.updatedAt || analysis.generatedAt).toLocaleString("vi-VN")}. Giáo viên
             và học sinh đang xem cùng dữ liệu này.
           </p>
@@ -236,7 +244,7 @@ export function StudentInterventionPanel({
               <p className="mt-1 font-bold text-blue-800">
                 {assessmentOnly
                   ? "Chỉ đánh giá nguy cơ"
-                  : "Có tài liệu môn học"}
+                  : examGrounded ? "Chỉ dựa trên bài thi" : "Có tài liệu môn học"}
               </p>
             </div>
           </div>
@@ -271,10 +279,9 @@ export function StudentInterventionPanel({
               Kết quả hiện tại dưới mức trung bình. Học sinh cần được hỗ trợ.
             </p>
           ) : null}
-          {analysis.report.aiStatus === "FALLBACK" ? (
+          {analysis.report.aiStatus === "FALLBACK" && !analysisNotice ? (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-              AI chưa tạo được phần tổng hợp chi tiết. Thống kê chủ đề và dữ
-              liệu đã thu thập vẫn được giữ nguyên.
+              {analysis.report.aiIssue?.message ?? "AI chưa tạo được phần tổng hợp chi tiết. Thống kê chủ đề và dữ liệu đã thu thập vẫn được giữ nguyên."}
             </p>
           ) : null}
           {assessmentOnly ? (

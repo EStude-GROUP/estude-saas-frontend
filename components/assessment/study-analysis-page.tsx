@@ -54,6 +54,7 @@ export function StudentStudyAnalysisPage() {
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [analysisNotice, setAnalysisNotice] = useState("");
   const [queueNotice, setQueueNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -67,6 +68,7 @@ export function StudentStudyAnalysisPage() {
     let active = true;
     setLoading(true);
     setGenerating(false);
+    setAnalysisNotice("");
     setError("");
 
     async function loadAnalysis() {
@@ -266,9 +268,12 @@ export function StudentStudyAnalysisPage() {
   async function retryAnalysis() {
     setGenerating(true);
     setError("");
+    setAnalysisNotice("");
     try {
       const updated = await examAttemptService.retryStudyAnalysis(params.id);
       setAnalysis(updated);
+      setAnalysisNotice(updated.report.aiStatus === "READY" ? "Đã tạo lại phân tích và cập nhật nội dung ôn tập."
+        : updated.report.aiIssue?.message ?? "Đã cập nhật thống kê; AI vẫn chưa tạo được tổng hợp chi tiết.");
       setAnswers(
         updated.practiceSet?.status === "SUBMITTED"
           ? Object.fromEntries(
@@ -548,8 +553,8 @@ export function StudentStudyAnalysisPage() {
       {activeTab === "theory" && report.aiStatus === "FALLBACK" ? (
         <div className="mt-5 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           <CircleAlert className="mt-0.5 size-5 shrink-0" />
-          <p>
-            Hiện AI chưa tạo được phần tổng hợp chi tiết. Thống kê chủ đề và dữ
+          <p role={analysisNotice && !generating ? "status" : undefined}>
+            {analysisNotice || report.aiIssue?.message || "Hiện AI chưa tạo được phần tổng hợp chi tiết."} Thống kê chủ đề và dữ
             liệu đã thu thập vẫn được giữ nguyên. Bạn có thể ôn theo lộ trình và
             các nguồn đã đối chiếu; chưa có bộ câu hỏi AI đạt kiểm tra chất
             lượng.
@@ -564,11 +569,12 @@ export function StudentStudyAnalysisPage() {
             ) : (
               <RotateCcw className="size-4" />
             )}{" "}
-            Thử lại AI
+            {generating ? "Đang thử lại…" : "Thử lại AI"}
           </Button>
         </div>
       ) : null}
 
+      {analysisNotice && !generating && report.aiStatus !== "FALLBACK" ? <p role="status" className={`mt-4 rounded-xl p-4 text-sm ${report.aiStatus === "READY" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{analysisNotice}</p> : null}
       {activeTab === "theory" || assessmentOnly ? (
         <StudyAnalysisDetails report={report} onFeedback={sendFeedback} />
       ) : null}

@@ -1207,6 +1207,7 @@ export interface StudyAnalysisReport {
   learningProfile?: StudyLearningProfile[];
   historyAnalysisCount?: number;
   aiStatus: "READY" | "FALLBACK" | "SKIPPED_NO_MATERIAL";
+  aiIssue?: { code: string; message: string; retryable: boolean } | null;
   analysisScope?: "MATERIAL_GROUNDED" | "ASSESSMENT_ONLY" | "EXAM_GROUNDED";
   materialContext?: {
     available: boolean;

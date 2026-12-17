@@ -21,6 +21,7 @@ export interface CourseOffering {
   schoolClass?: { id: string; code: string; name: string; gradeLevelId?: string | null };
   subject?: { id: string; code: string; name: string; vietnameseName: string | null; isActive?: boolean };
   term?: { id: string; name: string; status: string };
+  academicYear?: { id: string; name: string };
   activeTeachers: Array<{ teacherId: string; role: CourseTeacherRole }>;
   activeStudentCount: number;
   /** A draft cancelled by an administrator; stored as ARCHIVED for history. */
