@@ -428,89 +428,104 @@ export function SubmissionsPage() {
 
       <ReportOverviewDashboard report={report} />
 
-      <ResponsiveFilterToolbar className="mb-3" search={<label className="search-field flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-card">
-          <Search className="size-4 shrink-0 text-slate-400" />
-          <Input
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
-            value={studentSearch}
-            onChange={(event) => setStudentSearch(event.target.value)}
-            placeholder="Tìm theo tên hoặc mã học sinh"
-          />
-        </label>} filters={[defineToolbarFilter({ id:"participation", label:"Trạng thái tham gia", width:190, active:participationFilter !== "ALL", value: String(participationFilter), defaultValue: "ALL", onChange: (value) => setParticipationFilter(
-              value as typeof participationFilter,
-            ), render: (value, onChange) => (<Select
-          aria-label="Lọc trạng thái tham gia"
-          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-card"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="ALL">Mọi trạng thái</option>
-          <option value="NOT_STARTED">Chưa bắt đầu</option>
-          <option value="IN_PROGRESS">Đang làm</option>
-          <option value="SUBMITTED">Đã nộp</option>
-        </Select>) }),
-defineToolbarFilter({ id:"grading", label:"Trạng thái chấm", width:200, active:gradingFilter !== "ALL", value: String(gradingFilter), defaultValue: "ALL", onChange: (value) => setGradingFilter(value as typeof gradingFilter), render: (value, onChange) => (<Select
-          aria-label="Lọc trạng thái chấm"
-          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-card"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="ALL">Mọi trạng thái chấm</option>
-          <option value="COMPLETE">Đã đủ điểm</option>
-          <option value="PARTIAL">Còn tự luận</option>
-          <option value="PUBLISHED">Đã công bố điểm</option>
-        </Select>) }),
-defineToolbarFilter({ id:"topic", label:"Chủ đề", width:200, active:topicFilter !== "ALL", value: String(topicFilter), defaultValue: "ALL", onChange: (value) => setTopicFilter(value), render: (value, onChange) => (<Select
-          aria-label="Lọc chủ đề cần hỗ trợ"
-          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-card"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="ALL">Mọi chủ đề</option>
-          {report.topicPerformance.map((topic) => (
-            <option
-              key={topic.topicId || topic.topicName}
-              value={topic.topicName}
-            >
-              {topic.topicName}
-            </option>
-          ))}
-        </Select>) }),
-defineToolbarFilter({ id:"support", label:"Nhóm cần hỗ trợ", width:220, active:supportOnly, value: supportOnly, defaultValue: false, onChange: (value) => setSupportOnly(value), render: (value, onChange) => (<Button
-          variant={value ? "secondary" : "outline"}
-          aria-pressed={value}
-          onClick={() => onChange(!value)}
-        >
-          <UserRoundSearch className="size-4" />
-          Chỉ nhóm cần hỗ trợ
-        </Button>) })]}  />
-
-      <div className="mb-4 grid gap-3 lg:grid-cols-[1fr_auto]">
-        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-card">
-          <ReportTab
-            active={view === "students"}
-            onClick={() => setView("students")}
-            label={`Học sinh (${visibleStudents.length}/${summary.enrolledStudentCount})`}
-          />
-          <ReportTab
-            active={view === "topics"}
-            onClick={() => setView("topics")}
-            label={`Chủ đề (${report.topicPerformance.length})`}
-          />
-          <ReportTab
-            active={view === "questions"}
-            onClick={() => setView("questions")}
-            label={`Câu hỏi (${report.questionPerformance.length})`}
-          />
+      <section className="mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card" aria-label="Bộ lọc và chế độ xem báo cáo">
+        <ResponsiveFilterToolbar
+          className="p-3"
+          search={
+            <Input
+              icon={Search}
+              type="search"
+              aria-label="Tìm học sinh"
+              containerClassName="search-field"
+              className="!h-[42px]"
+              value={studentSearch}
+              onChange={(event) => setStudentSearch(event.target.value)}
+              placeholder="Tìm theo tên hoặc mã học sinh"
+            />
+          }
+          filters={[
+            defineToolbarFilter({
+              id: "participation", label: "Trạng thái tham gia", width: 180,
+              active: participationFilter !== "ALL", value: participationFilter, defaultValue: "ALL",
+              onChange: (value: typeof participationFilter) => setParticipationFilter(value),
+              render: (value, onChange) => (
+                <Select aria-label="Lọc trạng thái tham gia" className="!h-[42px] !rounded-lg !ring-0" value={value} onChange={(event) => onChange(event.target.value as typeof participationFilter)}>
+                  <option value="ALL">Mọi trạng thái</option>
+                  <option value="NOT_STARTED">Chưa bắt đầu</option>
+                  <option value="IN_PROGRESS">Đang làm</option>
+                  <option value="SUBMITTED">Đã nộp</option>
+                </Select>
+              ),
+            }),
+            defineToolbarFilter({
+              id: "grading", label: "Trạng thái chấm", width: 200,
+              active: gradingFilter !== "ALL", value: gradingFilter, defaultValue: "ALL",
+              onChange: (value: typeof gradingFilter) => setGradingFilter(value),
+              render: (value, onChange) => (
+                <Select aria-label="Lọc trạng thái chấm" className="!h-[42px] !rounded-lg !ring-0" value={value} onChange={(event) => onChange(event.target.value as typeof gradingFilter)}>
+                  <option value="ALL">Mọi trạng thái chấm</option>
+                  <option value="COMPLETE">Đã đủ điểm</option>
+                  <option value="PARTIAL">Còn tự luận</option>
+                  <option value="PUBLISHED">Đã công bố điểm</option>
+                </Select>
+              ),
+            }),
+            defineToolbarFilter({
+              id: "topic", label: "Chủ đề", width: 190,
+              active: topicFilter !== "ALL", value: topicFilter, defaultValue: "ALL",
+              onChange: (value: string) => setTopicFilter(value),
+              render: (value, onChange) => (
+                <Select aria-label="Lọc chủ đề cần hỗ trợ" className="!h-[42px] !rounded-lg !ring-0" value={value} onChange={(event) => onChange(event.target.value)}>
+                  <option value="ALL">Mọi chủ đề</option>
+                  {report.topicPerformance.map((topic) => (
+                    <option key={topic.topicId || topic.topicName} value={topic.topicName}>{topic.topicName}</option>
+                  ))}
+                </Select>
+              ),
+            }),
+            defineToolbarFilter({
+              id: "support", label: "Nhóm cần hỗ trợ", width: 210,
+              active: supportOnly, value: supportOnly, defaultValue: false,
+              onChange: (value: boolean) => setSupportOnly(value),
+              render: (value, onChange) => (
+                <Button variant={value ? "secondary" : "outline"} className="!h-[42px] whitespace-nowrap" aria-pressed={value} onClick={() => onChange(!value)}>
+                  <UserRoundSearch className="size-4 shrink-0" />
+                  Chỉ nhóm cần hỗ trợ
+                </Button>
+              ),
+            }),
+          ]}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 px-3">
+          <nav aria-label="Chế độ xem báo cáo" className="flex min-w-0 max-w-full gap-1 overflow-x-auto">
+            <ReportTab
+              active={view === "students"}
+              onClick={() => setView("students")}
+              label="Học sinh"
+              count={`${visibleStudents.length}/${summary.enrolledStudentCount}`}
+            />
+            <ReportTab
+              active={view === "topics"}
+              onClick={() => setView("topics")}
+              label="Chủ đề"
+              count={report.topicPerformance.length}
+            />
+            <ReportTab
+              active={view === "questions"}
+              onClick={() => setView("questions")}
+              label="Câu hỏi"
+              count={report.questionPerformance.length}
+            />
+          </nav>
+          <div
+            data-testid="support-group-summary"
+            className={`my-2 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-semibold ${supportStudents.length > 0 ? "bg-rose-50 text-rose-700" : "bg-slate-50 text-slate-500"}`}
+          >
+            <UserRoundSearch className="size-4 shrink-0" />
+            {supportStudents.length} học sinh cần hỗ trợ
+          </div>
         </div>
-        <div
-          data-testid="support-group-summary"
-          className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-700"
-        >
-          <UserRoundSearch className="size-4" /> {supportStudents.length} học
-          sinh cần hỗ trợ
-        </div>
-      </div>
+      </section>
 
       {view === "questions" ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-card">
@@ -646,18 +661,22 @@ function ReportTab({
   active,
   onClick,
   label,
+  count,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
+  count: string | number;
 }) {
   return (
     <Button variant="plain"
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`rounded-lg px-3 py-2 text-sm font-bold transition ${active ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+      className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13px] font-bold transition ${active ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:border-slate-200 hover:text-slate-800"}`}
     >
       {label}
+      <span className={`rounded-md px-1.5 py-0.5 text-xs tabular-nums ${active ? "bg-blue-50 text-brand-700" : "bg-slate-100 text-slate-500"}`}>{count}</span>
     </Button>
   );
 }
@@ -1354,7 +1373,7 @@ function StudentReportTable({
   return (
     <section
       data-testid="class-report-students"
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card"
+      className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card"
     >
       <TableScrollArea
         className="overscroll-contain focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-200"
@@ -1362,18 +1381,27 @@ function StudentReportTable({
         aria-label="Danh sách kết quả học sinh"
         tabIndex={0}
       >
-        <Table className="min-w-[1120px]">
+        <Table className="min-w-[1180px] table-fixed">
+          <colgroup>
+            <col className="w-[20%]" />
+            <col className="w-[12%]" />
+            <col className="w-[7%]" />
+            <col className="w-[17%]" />
+            <col className="w-[16%]" />
+            <col className="w-[13%]" />
+            <col className="w-[15%]" />
+          </colgroup>
           <TableHeader className="sticky top-0 z-10 !bg-brand-600 !text-white">
             <tr>
               <TableHead className="!text-white">Học sinh</TableHead>
               <TableHead className="!text-white">Trạng thái</TableHead>
               <TableHead className="text-center !text-white">Số lượt</TableHead>
               <TableHead className="text-center !text-white">
-                Lượt dùng để báo cáo
+                Kết quả báo cáo
               </TableHead>
               <TableHead className="!text-white">Nội dung cần hỗ trợ</TableHead>
               <TableHead className="!text-white">Nhận xét</TableHead>
-              <TableHead className="w-60 text-right !text-white">
+              <TableHead className="text-right !text-white">
                 Thao tác
               </TableHead>
             </tr>
@@ -1390,13 +1418,13 @@ function StudentReportTable({
                 <TableCell>
                   <Button variant="plain"
                     type="button"
-                    className="text-left"
+                    className="max-w-full break-words text-left"
                     onClick={() => onOpenProfile(student.id)}
                   >
                     <p className="font-bold text-slate-900 hover:text-brand-700">
                       {student.fullName}
                     </p>
-                    <p className="mt-1 font-mono text-xs text-slate-400">
+                    <p className="mt-0.5 text-xs tabular-nums text-slate-400">
                       {student.studentCode}
                     </p>
                   </Button>
@@ -1404,7 +1432,7 @@ function StudentReportTable({
                 <TableCell>
                   <ParticipationBadge status={student.participationStatus} />
                 </TableCell>
-                <TableCell className="text-center">
+                <TableCell className="text-center tabular-nums">
                   <b>{student.attemptCount}</b>
                   <p className="text-[11px] text-slate-400">
                     {student.submittedAttemptCount} đã nộp
@@ -1491,25 +1519,27 @@ function StudentReportTable({
                     </span>
                   )}
                 </TableCell>
-                <TableCell className="w-60">
-                  <div className="flex min-w-[232px] justify-end gap-2">
+                <TableCell>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
                     {student.selectedAttempt ? (
                       <Button
                         size="sm"
                         variant="outline"
-                        className="w-[108px] shrink-0 whitespace-nowrap"
+                        className="!size-8 shrink-0 !p-0"
+                        aria-label={`Xem bài làm của ${student.fullName}`}
+                        title="Xem bài làm"
                         onClick={() =>
                           onOpenAttempt(student.selectedAttempt!.id)
                         }
                       >
                         <Eye className="size-4" />
-                        Xem bài
                       </Button>
                     ) : null}
                     {FEATURES.learningSupport ?                     <Button
                       size="sm"
                       variant="secondary"
-                      className="w-[116px] shrink-0 whitespace-nowrap"
+                      className="shrink-0 whitespace-nowrap !px-2.5"
+                      aria-label={`Nhận xét cho ${student.fullName}`}
                       onClick={() => onReview(student)}
                     >
                       <MessageSquareText className="size-4" />
@@ -1522,7 +1552,7 @@ function StudentReportTable({
           </TableBody>
         </Table>
       </TableScrollArea>
-      <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Điểm và thời gian lấy từ lượt có điểm cao nhất đã chấm xong. Bài chưa chấm xong và lượt đang làm không tham gia thống kê điểm.</p>
+      <p className="flex items-start gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 text-[13px] leading-5 text-slate-500"><CircleAlert className="mt-0.5 size-4 shrink-0 text-slate-400" />Điểm và thời gian lấy từ lượt có điểm cao nhất đã chấm xong. Bài chưa chấm xong và lượt đang làm không tham gia thống kê điểm.</p>
     </section>
   );
 }
@@ -1540,7 +1570,7 @@ function TopicReportTable({
   return (
     <section
       data-testid="class-report-topics"
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card"
+      className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card"
     >
       <TableScrollArea>
         <Table className="min-w-[900px]">
@@ -1657,7 +1687,7 @@ function QuestionReportTable({
   return (
     <section
       data-testid="class-report-questions"
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card"
+      className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card"
     >
       <TableScrollArea>
         <Table className="min-w-[1320px]">
