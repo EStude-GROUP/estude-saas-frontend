@@ -106,7 +106,7 @@ export function StudentExamReviewPanel({
     () =>
       bestAttempts(
         attempts.filter(
-          (item) => item.status === "SUBMITTED" && item.percentage !== null,
+          (item) => item.status === "SUBMITTED" && item.percentage !== null && item.canReview === true,
         ),
       ),
     [attempts],
@@ -210,7 +210,7 @@ export function StudentExamReviewPanel({
                 ? "Hãy bắt đầu từ bài bạn cần củng cố. Bạn có thể xem lại kiến thức hoặc luyện tập ngay."
                 : optionalReviewItems.length
                   ? "Bạn có thể chọn bài còn câu chưa đúng để xem gợi ý ôn tập."
-                  : "Các bài có câu trả lời chưa đúng sẽ xuất hiện tại đây để bạn chủ động củng cố kiến thức."}
+                  : "Các bài có câu trả lời chưa đúng sẽ xuất hiện tại đây khi được mở đáp án và phân tích AI."}
             </p>
           </div>
         </div>
@@ -389,8 +389,7 @@ export function StudentExamReviewPanel({
                     </TableCell>
                     <TableCell className="!px-3">
                       <div className="flex justify-end gap-2">
-                        {!item.canReview ? <div className="max-w-xs text-right"><p className="text-xs text-slate-500">{item.reviewMessage || "Chưa mở ôn tập cho bài này."}</p><Button size="sm" variant="outline" className="mt-2" onClick={() => router.push(`/student/attempts/${item.id}/result`)}>Xem kết quả</Button></div> : null}
-                        {item.canReview && !requiredReview ? (
+                        {!requiredReview ? (
                           <Button
                             size="sm"
                             className="h-8 gap-1.5 whitespace-nowrap px-2.5"
@@ -399,7 +398,7 @@ export function StudentExamReviewPanel({
                             <BrainCircuit className="size-3.5" /> Xem gợi ý AI
                           </Button>
                         ) : null}
-                        {item.canReview && requiredReview ? (
+                        {requiredReview ? (
                           <Button
                             size="sm"
                             className="h-8 gap-1.5 whitespace-nowrap px-2.5"

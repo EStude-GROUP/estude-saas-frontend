@@ -38,9 +38,26 @@ test("review tab includes a visible 4/10 attempt and opens its exact practice pa
   assert.deepEqual(page.routes,["/student/attempts/forty/study?tab=practice"]);
 });
 
-test("visible scores with unreleased answers stay listed with the release message",async t=>{
+test("unreleased AI reviews are hidden from the list, counts and lowest score",async t=>{
+  const page=await mount(t,[item("locked-low",10,false),item("locked-optional",70,false),item("open",40)]);
+  assert.doesNotMatch(page.shown(),/Bài locked|Đáp án sẽ mở|Xem kết quả/);
+  assert.match(page.shown(),/Có 1 bài kiểm tra cần được ôn lại/);
+  assert.match(page.shown(),/Lộ trình cần ôn1/);
+  assert.match(page.shown(),/Bài tự chọn ôn thêm0/);
+  assert.match(page.shown(),/Điểm thấp nhất4/);
+  assert.match(page.shown(),/Bài open/);
+});
+
+test("only locked reviews show the empty state and no score",async t=>{
   const page=await mount(t,[item("locked",40,false)]);
-  assert.match(page.shown(),/Bài locked/);assert.match(page.shown(),/Đáp án sẽ mở/);
-  assert.ok(!page.ui.root.findAllByType("button").some(node=>node.children.includes("Luyện tập")));
-  assert.match(page.shown(),/Xem kết quả/);
+  assert.doesNotMatch(page.shown(),/Bài locked|4\/10|Xem kết quả/);
+  assert.match(page.shown(),/Bạn chưa có bài kiểm tra cần ôn thêm/);
+  assert.match(page.shown(),/Điểm thấp nhất--/);
+});
+
+test("a locked attempt does not replace an open attempt of the same exam",async t=>{
+  const open=item("open",40), locked={...item("locked",80,false),examId:open.examId};
+  const page=await mount(t,[locked,open]);
+  assert.match(page.shown(),/Bài open/);
+  assert.doesNotMatch(page.shown(),/Bài locked/);
 });
