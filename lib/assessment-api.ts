@@ -922,6 +922,9 @@ export const aiQuestionSettingsService = {
 };
 
 export const studentOverviewService = {
+  getExamReviews(): Promise<import("@/types/student-overview").StudentExamReview[]> {
+    return authenticatedRequest("/student/exam-reviews");
+  },
   getMyOverview(): Promise<StudentOverview> {
     return authenticatedRequest<StudentOverview>("/users/me/student-overview");
   },

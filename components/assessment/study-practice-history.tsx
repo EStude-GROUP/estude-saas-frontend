@@ -1,5 +1,6 @@
 "use client";
 
+import { PracticeQuestionVisual } from "@/components/assessment/practice-question-visual";
 import { PracticeThptInput } from "@/components/assessment/practice-thpt-input";
 import { isThptPracticeType, storedPracticeAnswer } from "@/lib/practice-answers";
 import { useEffect, useState } from "react";
@@ -67,6 +68,7 @@ export function StudyPracticeHistory({ practice }: { practice: StudyPracticeSet 
               <article key={question.id} className="rounded-xl bg-slate-50 p-4">
                 <p className="text-xs font-bold text-brand-700">Câu {index + 1} · {question.topicName}</p>
                 <p className="mt-1 font-semibold">{question.content}</p>
+                <PracticeQuestionVisual question={question} practiceSetId={practice.id} attemptId={selected.id} />
                 {isThptPracticeType(question.type) ? (
                   <PracticeThptInput question={question} values={storedPracticeAnswer(question)} locked review onChoose={() => undefined} />
                 ) : (

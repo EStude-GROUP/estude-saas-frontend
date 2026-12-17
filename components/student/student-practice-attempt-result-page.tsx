@@ -2,6 +2,7 @@
 
 import { studentError } from "@/lib/study-coach-view";
 
+import { PracticeQuestionVisual } from "@/components/assessment/practice-question-visual";
 import { PracticeThptInput } from "@/components/assessment/practice-thpt-input";
 import { isThptPracticeType, storedPracticeAnswer } from "@/lib/practice-answers";
 import {
@@ -156,6 +157,7 @@ export function StudentPracticeAttemptResultPage() {
                     </span>
                   </div>
 
+                  <PracticeQuestionVisual question={question} attemptId={practiceAttemptId} />
                   {isThptPracticeType(question.type) ? (
                     <PracticeThptInput question={question} values={storedPracticeAnswer(question)} locked review onChoose={() => undefined} />
                   ) : (

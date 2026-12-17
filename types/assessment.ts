@@ -1242,6 +1242,10 @@ export interface StudyAnalysisReport {
 }
 
 export interface StudyPracticeQuestion {
+  imageEnabled?: boolean;
+  imageLayout?: "QUESTION" | "FIGURE";
+  imageUrl?: string | null;
+  order?: number;
   reviewDecision?: "CONFIRMED" | "EDITED" | "REJECTED";
   id: string;
   type?: QuestionType;

@@ -1,5 +1,6 @@
 "use client";
 
+import { PracticeQuestionVisual } from "@/components/assessment/practice-question-visual";
 import { PracticeThptInput } from "@/components/assessment/practice-thpt-input";
 import { applyPracticeChoice, isThptPracticeType, storedPracticeAnswer, toPracticeSubmission } from "@/lib/practice-answers";
 import {
@@ -980,6 +981,7 @@ export function PracticeSection({
                   {sourceMeta[question.sourceType].label}
                 </span>
               </div>
+              <PracticeQuestionVisual question={question} practiceSetId={practice.id} attemptId={practice.attemptId} />
               {isThptPracticeType(question.type) ? (
                 <PracticeThptInput question={question} values={answers[question.id]} locked review onChoose={onChoose} />
               ) : (
@@ -1027,7 +1029,7 @@ export function PracticeSection({
               ) : mode === "EASY" ? (
                 <div className="mt-4">
                   {hints[question.id] ? (
-                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                    <p className="whitespace-pre-line rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-6 text-amber-800">
                       {hints[question.id]}
                     </p>
                   ) : (
@@ -1087,7 +1089,7 @@ function PracticeQuestionRunner({
 
   return (
     <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_270px]">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-8">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <span className="font-black text-brand-700">
             Câu {questionIndex + 1} / {practice.totalQuestions}
@@ -1099,9 +1101,10 @@ function PracticeQuestionRunner({
           </span>
         </div>
         <div className="mt-7">
-          <p className="text-lg font-black leading-8 text-slate-950">
+          {question.content ? <p className="whitespace-pre-line text-lg font-black leading-8 text-slate-950">
             Câu {questionIndex + 1}. {question.content}
-          </p>
+          </p> : null}
+          <PracticeQuestionVisual question={question} practiceSetId={practice.id} attemptId={practice.attemptId} />
           <p className="mt-2 text-sm text-slate-500">
             Chủ đề: {question.topicName} · {question.type === "MULTIPLE_CHOICE"
               ? "Chọn tất cả đáp án đúng."
@@ -1139,7 +1142,7 @@ function PracticeQuestionRunner({
           {mode === "EASY" ? (
             <div className="mt-5">
               {hints[question.id] ? (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                <p className="whitespace-pre-line rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold leading-6 text-amber-800">
                   {hints[question.id]}
                 </p>
               ) : (

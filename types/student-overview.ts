@@ -79,3 +79,8 @@ export interface StudentExamScore {
   termName: string | null;
   academicYearName: string | null;
 }
+
+export interface StudentExamReview extends StudentExamScore {
+  canReview: boolean;
+  reviewMessage: string;
+}

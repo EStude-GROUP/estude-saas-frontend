@@ -8,6 +8,7 @@ import {
   BrainCircuit,
   CalendarDays,
   Search,
+  RotateCcw,
   Target,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
@@ -27,16 +28,16 @@ import { CustomSelect, Input } from "@/components/ui/form-control";
 import { studentOverviewService } from "@/lib/assessment-api";
 import { normalizeSearchKeyword } from "@/lib/search-keyword";
 import { toVietnameseSubjectName } from "@/lib/subject-localization";
-import type { StudentExamScore, StudentOverview } from "@/types/student-overview";
+import type { StudentExamReview } from "@/types/student-overview";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 
 const REVIEW_THRESHOLD = 50;
 
-function bestAttempts(items: StudentExamScore[]): StudentExamScore[] {
-  const byExam = new Map<string, StudentExamScore>();
+function bestAttempts(items: StudentExamReview[]): StudentExamReview[] {
+  const byExam = new Map<string, StudentExamReview>();
   for (const item of items) {
     const current = byExam.get(item.examId);
-    if (!current || (item.percentage ?? -1) > (current.percentage ?? -1)) {
+    if (!current || (item.canReview && !current.canReview) || (item.canReview === current.canReview && (item.percentage ?? -1) > (current.percentage ?? -1))) {
       byExam.set(item.examId, item);
     }
   }
@@ -79,31 +80,36 @@ export function StudentExamReviewPanel({
   embedded?: boolean;
 }) {
   const router = useRouter();
-  const [overview, setOverview] = useState<StudentOverview | null>(null);
+  const [attempts, setAttempts] = useState<StudentExamReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [subjectId, setSubjectId] = useState("all");
+  const [requestVersion, setRequestVersion] = useState(0);
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
     void studentOverviewService
-      .getMyOverview()
-      .then(setOverview)
-      .catch((cause) =>
-        setError(
+      .getExamReviews()
+      .then((items) => { if (active) setAttempts(items); })
+      .catch((cause) => {
+        if (active) setError(
           studentError(cause, "Chưa tải được danh sách ôn tập. Bạn hãy thử lại."),
-        ),
-      )
-      .finally(() => setLoading(false));
-  }, []);
+        );
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [requestVersion]);
 
   const submittedAttempts = useMemo(
     () =>
       bestAttempts(
-        (overview?.examResults ?? []).filter(
+        attempts.filter(
           (item) => item.status === "SUBMITTED" && item.percentage !== null,
         ),
       ),
-    [overview],
+    [attempts],
   );
 
   const reviewItems = useMemo(
@@ -274,7 +280,7 @@ export function StudentExamReviewPanel({
       <section className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
         <header className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-black text-slate-950">Danh sách bài kiểm tra để ôn tập</h2>
+            <div className="flex flex-wrap items-center gap-3"><h2 className="font-black text-slate-950">Danh sách bài kiểm tra để ôn tập</h2><Button variant="ghost" size="sm" onClick={() => setRequestVersion((value) => value + 1)}><RotateCcw className="size-3.5" />Cập nhật</Button></div>
             <p className="mt-0.5 text-xs text-slate-500">
               Bài dưới 50% được ưu tiên củng cố; bài từ 50–99% có thể tự chọn ôn thêm với AI.
             </p>
@@ -383,7 +389,8 @@ export function StudentExamReviewPanel({
                     </TableCell>
                     <TableCell className="!px-3">
                       <div className="flex justify-end gap-2">
-                        {!requiredReview ? (
+                        {!item.canReview ? <div className="max-w-xs text-right"><p className="text-xs text-slate-500">{item.reviewMessage || "Chưa mở ôn tập cho bài này."}</p><Button size="sm" variant="outline" className="mt-2" onClick={() => router.push(`/student/attempts/${item.id}/result`)}>Xem kết quả</Button></div> : null}
+                        {item.canReview && !requiredReview ? (
                           <Button
                             size="sm"
                             className="h-8 gap-1.5 whitespace-nowrap px-2.5"
@@ -392,7 +399,7 @@ export function StudentExamReviewPanel({
                             <BrainCircuit className="size-3.5" /> Xem gợi ý AI
                           </Button>
                         ) : null}
-                        {requiredReview ? (
+                        {item.canReview && requiredReview ? (
                           <Button
                             size="sm"
                             className="h-8 gap-1.5 whitespace-nowrap px-2.5"
