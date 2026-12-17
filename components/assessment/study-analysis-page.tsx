@@ -761,10 +761,6 @@ export function PracticeSection({
             onViewAttempt={onViewAttempt}
           />
         ) : null}
-        <div className="mt-5 rounded-xl border border-dashed border-violet-200 bg-violet-50/50 p-4 text-sm text-slate-600">
-          Chọn <span className="font-bold text-violet-800">Bắt đầu</span> hoặc{" "}
-          <span className="font-bold text-violet-800">Làm tiếp</span> ở bài hiện tại để vào phần luyện tập.
-        </div>
       </section>
     );
   }

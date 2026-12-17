@@ -72,10 +72,6 @@ export function PracticeAttemptHistory({
         {showHeading ? (
           <div>
             <h2 className="text-lg font-black text-slate-900">Bài luyện tập</h2>
-            <p className="mt-1 text-sm leading-5 text-slate-500">
-              Mỗi dòng là một lượt luyện riêng, lưu nguyên câu hỏi và kết quả tại
-              thời điểm làm bài.
-            </p>
           </div>
         ) : null}
         {showCreateButton ? (
