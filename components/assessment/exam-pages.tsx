@@ -69,11 +69,11 @@ import { Modal } from "@/components/ui/modal";
 import {
   academicDataService,
   examService,
-  questionBankService,
   teacherSettingsService,
 } from "@/lib/assessment-api";
 import { matchesSearchKeyword } from "@/lib/search-keyword";
 import { eligibleExamQuestions, examPickerFolderCounts } from "@/lib/exam-question-picker";
+import { useExamQuestionBank } from "@/lib/use-exam-question-bank";
 import { contentService } from "@/lib/content-api";
 import {
   getVietnameseSubjectName,
@@ -89,7 +89,6 @@ import {
   type ExamQuestion,
   type ExamSettings,
   type Question,
-  type QuestionFolder,
   type Subject,
   type TeacherAssignedClass,
   type TeacherExamDefaults,
@@ -643,8 +642,7 @@ export function ExamWizardPage({
   const [step, setStep] = useState(1);
   const [hasVisitedConfigurationStep, setHasVisitedConfigurationStep] =
     useState(Boolean(examId));
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [questionFolders, setQuestionFolders] = useState<QuestionFolder[]>([]);
+  const [questionBankRevision, setQuestionBankRevision] = useState(0);
   const [pickerFolder, setPickerFolder] = useState<FolderSelection>("all");
   const [selected, setSelected] = useState<ExamQuestion[]>([]);
   const [maximumPoints, setMaximumPoints] = useState(DEFAULT_MAX_POINTS);
@@ -652,7 +650,10 @@ export function ExamWizardPage({
     useState<ScoreDistributionMode>("even");
   const [initializing, setInitializing] = useState(true);
   const [loadingTopics, setLoadingTopics] = useState(false);
-  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const { questions: bankQuestions, folders: questionFolders, loading: loadingQuestions, error: questionBankError } =
+    useExamQuestionBank(!initializing, questionBankRevision);
+  const questions = makeup ? bankQuestions.filter((question) =>
+    !makeup.source.questions.some((old) => old.questionId === question.id)) : bankQuestions;
   const [publishedExam, setPublishedExam] = useState(false);
   const [lockedExam, setLockedExam] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -886,27 +887,6 @@ export function ExamWizardPage({
       .finally(() => setLoadingTopics(false));
   }, [info.subjectId, reportError]);
 
-  useEffect(() => {
-    if (!info.subjectId) {
-      setQuestions([]);
-      setQuestionFolders([]);
-      return;
-    }
-    setLoadingQuestions(true);
-    void Promise.all([questionBankService.getQuestions({ subjectId: info.subjectId }), questionBankService.getFolders()])
-      .then(([loadedQuestions, loadedFolders]) => {
-        setQuestions(makeup ? loadedQuestions.filter((question) =>
-          !makeup.source.questions.some((old) => old.questionId === question.id)) : loadedQuestions);
-        setQuestionFolders(loadedFolders);
-      })
-      .catch((cause) =>
-        reportError(
-          cause instanceof Error ? cause.message : "Không thể tải câu hỏi",
-        ),
-      )
-      .finally(() => setLoadingQuestions(false));
-  }, [info.subjectId, makeup, reportError]);
-
   const availableClasses = classes.filter((schoolClass) =>
     schoolClass.subjects.some((subject) => subject.id === info.subjectId),
   );
@@ -986,6 +966,7 @@ export function ExamWizardPage({
   }
 
   function openQuestionPicker() {
+    setQuestionBankRevision((revision) => revision + 1);
     setDraftQuestionIds(
       new Set(selected.map((question) => question.questionId)),
     );
@@ -2130,7 +2111,7 @@ export function ExamWizardPage({
             >
               Hủy
             </Button>
-            <Button onClick={applyQuestionPicker}>
+            <Button onClick={applyQuestionPicker} disabled={loadingQuestions || Boolean(questionBankError)}>
               <Check className="size-4" />
               Áp dụng {draftQuestionIds.size} câu hỏi
             </Button>
@@ -2182,6 +2163,12 @@ export function ExamWizardPage({
           {loadingQuestions ? (
             <div className="py-16 text-center text-sm text-slate-400">
               Đang tải câu hỏi...
+            </div>
+          ) : questionBankError ? (
+            <div role="alert" className="py-12 text-center">
+              <p className="text-sm font-bold text-rose-700">Không tải được ngân hàng câu hỏi</p>
+              <p className="mt-2 text-sm text-slate-600">{questionBankError}</p>
+              <Button variant="outline" className="mt-4" onClick={() => setQuestionBankRevision((revision) => revision + 1)}>Thử lại</Button>
             </div>
           ) : filteredQuestions.length === 0 ? (
             <div className="py-16 text-center">
