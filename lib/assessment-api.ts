@@ -241,11 +241,12 @@ export const academicDataService = {
     payload: Pick<Subject, "code" | "name"> & {
       vietnameseName: string;
       description?: string;
+      gradebookPolicy?: Subject["gradebookPolicy"];
     },
   ): Promise<Subject> {
     return authenticatedRequest<Subject>("/subjects", {
       method: "POST",
-      body: JSON.stringify({ code: payload.code, name: payload.name, vietnameseName: payload.vietnameseName, description: payload.description }),
+      body: JSON.stringify({ code: payload.code, name: payload.name, vietnameseName: payload.vietnameseName, description: payload.description, gradebookPolicy: payload.gradebookPolicy }),
     });
   },
   updateSubject(
@@ -253,7 +254,7 @@ export const academicDataService = {
     payload: Partial<
       Pick<
         Subject,
-        "code" | "name" | "vietnameseName" | "description" | "isActive"
+        "code" | "name" | "vietnameseName" | "description" | "isActive" | "gradebookPolicy"
       >
     >,
   ): Promise<Subject> {

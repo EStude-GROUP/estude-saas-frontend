@@ -36,6 +36,8 @@ import { getVietnameseSubjectName } from "@/lib/subject-localization";
 import { ApiError } from "@/lib/auth-api";
 import type { Subject, SubjectImportResult } from "@/types/assessment";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
+import { defaultGradePolicy, gradePolicyValues, GradebookPolicyFields, validGradePolicy } from "./gradebook-policy-fields";
+import type { GradePolicy } from "@/types/gradebook";
 
 const statusOptions = [
   { value: "", label: "Tất cả trạng thái" },
@@ -69,6 +71,7 @@ export function SubjectManagementPanel() {
     description: "",
   });
   const [saving, setSaving] = useState(false);
+  const [gradePolicy, setGradePolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -115,6 +118,7 @@ export function SubjectManagementPanel() {
   function openCreate() {
     setEditingSubject(null);
     setForm({ code: "", name: "", vietnameseName: "", description: "" });
+    setGradePolicy(defaultGradePolicy);
     setIsModalOpen(true);
   }
   function openImport() {
@@ -124,6 +128,7 @@ export function SubjectManagementPanel() {
   }
   function openEdit(subject: Subject) {
     setEditingSubject(subject);
+    setGradePolicy(gradePolicyValues(subject.gradebookPolicy));
     setForm({
       code: subject.code,
       name: subject.name,
@@ -134,12 +139,18 @@ export function SubjectManagementPanel() {
   }
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || !validGradePolicy(gradePolicy)) return;
     setSaving(true);
     setError("");
     try {
+      const payload = { ...form, gradebookPolicy: {
+        assessmentMode: gradePolicy.assessmentMode, specialized: gradePolicy.specialized,
+        regularColumns: gradePolicy.regularColumns, regularWeight: gradePolicy.regularWeight,
+        midtermWeight: gradePolicy.midtermWeight, finalWeight: gradePolicy.finalWeight,
+      } };
       if (editingSubject)
-        await academicDataService.updateSubject(editingSubject.id, form);
-      else await academicDataService.createSubject(form);
+        await academicDataService.updateSubject(editingSubject.id, payload);
+      else await academicDataService.createSubject(payload);
       setIsModalOpen(false);
       await loadSubjects();
       notify(editingSubject ? "Đã cập nhật môn học" : "Đã tạo môn học", {
@@ -458,6 +469,8 @@ export function SubjectManagementPanel() {
         open={isModalOpen}
         title={editingSubject ? "Chỉnh sửa môn học" : "Thêm môn học"}
         description="Môn học được dùng chung qua nhiều năm học."
+        width="max-w-3xl"
+        bodyClassName="max-h-[76vh] overflow-y-auto"
         onClose={() => setIsModalOpen(false)}
       >
         <form
@@ -493,13 +506,17 @@ export function SubjectManagementPanel() {
           />
           <Textarea
             label="Mô tả"
-            rows={5}
+            rows={3}
             placeholder="Nhập mô tả môn học..."
             value={form.description}
             onChange={(event) =>
               setForm({ ...form, description: event.target.value })
             }
           />
+          <section className="rounded-xl border border-brand-100 bg-brand-50/40 p-4" aria-label="Cấu hình sổ điểm mặc định">
+            <h3 className="mb-3 font-bold text-slate-900">Cấu hình sổ điểm mặc định</h3>
+            <GradebookPolicyFields policy={gradePolicy} onChange={setGradePolicy} disabled={saving} subjectDefaults />
+          </section>
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
             {!editingSubject ? (
               <Button
@@ -529,7 +546,7 @@ export function SubjectManagementPanel() {
                 type="submit"
                 permission={editingSubject ? 'subjects.update' : 'subjects.create'}
                 className="!rounded-lg"
-                disabled={saving}
+                disabled={saving || !validGradePolicy(gradePolicy)}
               >
                 {saving ? (
                   <LoaderCircle className="size-4 animate-spin" />

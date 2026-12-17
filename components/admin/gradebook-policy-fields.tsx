@@ -25,13 +25,13 @@ export function validGradePolicy(policy: GradePolicy): boolean {
     [policy.regularWeight, policy.midtermWeight, policy.finalWeight].every((weight) => typeof weight === "number" && Number.isFinite(weight) && weight > 0 && weight <= 100);
 }
 
-export function GradebookPolicyFields({ policy, onChange, disabled = false, structureLocked = false }: {
-  policy: GradePolicy; onChange: (policy: GradePolicy) => void; disabled?: boolean; structureLocked?: boolean;
+export function GradebookPolicyFields({ policy, onChange, disabled = false, structureLocked = false, subjectDefaults = false }: {
+  policy: GradePolicy; onChange: (policy: GradePolicy) => void; disabled?: boolean; structureLocked?: boolean; subjectDefaults?: boolean;
 }) {
   const value = { ...defaultGradePolicy, ...policy };
   function change(key: keyof GradePolicy, next: number) { onChange({ ...value, [key]: next }); }
   return <div className="w-full space-y-3">
-    <p className="text-sm text-slate-600">Sổ điểm học kỳ và kết quả tự học được theo dõi riêng. Cấu hình dưới đây chỉ áp dụng cho điểm học kỳ của môn/lớp/học kỳ đang chọn.</p>
+    <p className="text-sm text-slate-600">{subjectDefaults ? "Tự động áp dụng khi thêm môn này vào lớp. Thay đổi ở đây không ảnh hưởng đến các sổ điểm đã tạo." : "Sổ điểm học kỳ và kết quả tự học được theo dõi riêng. Cấu hình dưới đây chỉ áp dụng cho điểm học kỳ của môn/lớp/học kỳ đang chọn."}</p>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <CustomSelect label="Hình thức đánh giá học kỳ" value={value.assessmentMode} disabled={disabled || structureLocked}
         options={[{ value: "NUMERIC", label: "Điểm số" }, { value: "COMMENT", label: "Đạt / Chưa đạt" }]}
@@ -46,7 +46,7 @@ export function GradebookPolicyFields({ policy, onChange, disabled = false, stru
     <p className="text-xs text-slate-500">
       {value.regularColumns} cột thường kỳ, 1 giữa kỳ, 1 cuối kỳ.
       {value.assessmentMode === "NUMERIC" ? ` Mỗi điểm thường kỳ hệ số ${value.regularWeight}, giữa kỳ ${value.midtermWeight}, cuối kỳ ${value.finalWeight}.` : ""}
-      {structureLocked ? " Đã có điểm học kỳ: không thay đổi số cột hoặc hình thức đánh giá." : ""} Thay hệ số sẽ tính lại trung bình học kỳ theo cấu hình mới.
+      {structureLocked ? " Đã có điểm học kỳ: không thay đổi số cột hoặc hình thức đánh giá." : ""}{!subjectDefaults ? " Thay hệ số sẽ tính lại trung bình học kỳ theo cấu hình mới." : ""}
     </p>
   </div>;
 }

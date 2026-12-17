@@ -12,7 +12,6 @@ import { CourseOfferingDetails } from "./course-offering-details";
 import { CourseOfferingImportModal } from "./course-offering-import";
 import { ExportExcelButton, WorkbookImportModal } from "./workbook-tools";
 import { CourseOfferingCopyModal } from "./course-offering-copy";
-import { defaultGradePolicy, validGradePolicy, GradebookPolicyFields } from "./gradebook-policy-fields";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Checkbox, CustomSelect, Input, Textarea } from "@/components/ui/form-control";
@@ -27,7 +26,6 @@ import { courseExportPath, courseOfferingApi, maxBulkCourses, type CourseBulkRes
 import type { AcademicYear, ClassRoster, GradeLevel, SchoolClass, Subject, Term } from "@/types/assessment";
 import { loadAccountDirectory } from "@/lib/account-directory";
 import type { User } from "@/types/auth";
-import type { GradePolicy } from "@/types/gradebook";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 
 
@@ -78,7 +76,6 @@ export function CourseOfferingPanel() {
   const [createError, setCreateError] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createTeacherId, setCreateTeacherId] = useState("");
-  const [createPolicy, setCreatePolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
@@ -227,8 +224,7 @@ export function CourseOfferingPanel() {
   const createSubjectName = subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name || "đã chọn";
   const createClassName = classes.find((row) => row.id === classId)?.name || "đã chọn";
   const createTermName = terms.find((row) => row.id === termId)?.name || "học kỳ đã chọn";
-  const policyValid = validGradePolicy(createPolicy);
-  const canCreate = readiness.dbPrepared && createContextReady && createChecked && !alreadyAdded && policyValid;
+  const canCreate = readiness.dbPrepared && createContextReady && createChecked && !alreadyAdded;
   const defaultCreateTitle = termId && classId && subjectId ? [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ") : "";
 
   function openCreate() {
@@ -236,7 +232,6 @@ export function CourseOfferingPanel() {
     setCreateError("");
     setCreateTitle("");
     setCreateTeacherId("");
-    setCreatePolicy(defaultGradePolicy);
     setCreateCheck({ scope: "", status: "loading", exists: false, course: null });
     setCreateOpen(true);
   }
@@ -251,7 +246,7 @@ export function CourseOfferingPanel() {
     if (busy || !canCreate) return;
     setBusy(true); setCreateError(""); setError(""); setMessage("");
     try {
-      await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: createTeacherId ? [{ teacherId: createTeacherId, role: "PRIMARY_TEACHER" }] : [], gradebook: createPolicy });
+      await courseOfferingApi.create({ termId, primaryClassId: classId, subjectId, displayNameOverride: createTitle.trim(), teachers: createTeacherId ? [{ teacherId: createTeacherId, role: "PRIMARY_TEACHER" }] : [] });
       setSelectedId("");
       // Show the new course: filter to its class and term instead of losing it among all rows.
       setSearch(""); setSubmittedSearch(""); setSubjectFilter(""); setTeacherFilter(""); setAssignmentFilter(""); setStatusFilter(""); setGradeFilter("");
@@ -315,7 +310,7 @@ export function CourseOfferingPanel() {
  defineToolbarFilter({ id: "grade", label: "Khối", width: 160, active: Boolean(gradeFilter), value: String(gradeFilter), defaultValue: "", onChange: (value) => { setGradeFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả khối" }, ...gradeLevels.map((level) => ({ value: level.id, label: level.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo khối" onValueChange={onChange} />) }),
  defineToolbarFilter({ id: "class", label: "Lớp học", width: 180, active: Boolean(classFilter), value: String(classFilter), defaultValue: "", onChange: (value) => { setClassFilter(value); setPage(1); }, render: (value, onChange, { values }) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm lớp học..." options={[{ value: "", label: "Tất cả lớp" }, ...(values.year === yearFilter ? filterClasses : classes.filter((row) => !row.deletedAt && (!values.year || row.academicYearId === values.year))).map((row) => ({ value: row.id, label: values.year ? row.name : `${row.name} · ${years.find((year) => year.id === row.academicYearId)?.name ?? ""}` }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo lớp học" onValueChange={onChange} />) }),
  defineToolbarFilter({ id: "subject", label: "Môn học", width: 180, active: Boolean(subjectFilter), value: String(subjectFilter), defaultValue: "", onChange: (value) => { setSubjectFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm môn học..." options={[{ value: "", label: "Tất cả môn" }, ...subjects.filter((row) => !row.deletedAt).map((row) => ({ value: row.id, label: row.vietnameseName || row.name }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo môn học" onValueChange={onChange} />) }),
- defineToolbarFilter({ id: "teacher", label: "Giáo viên", width: 200, active: Boolean(teacherFilter), value: String(teacherFilter), defaultValue: "", onChange: (value) => { setTeacherFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Tất cả giáo viên" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo giáo viên" onValueChange={onChange} />) }),
+ defineToolbarFilter({ id: "teacher", label: "Giáo viên", width: 200, active: Boolean(teacherFilter), value: String(teacherFilter), defaultValue: "", onChange: (value) => { setTeacherFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} searchable searchPlaceholder="Tìm theo tên hoặc mã giáo viên..." options={[{ value: "", label: "Tất cả giáo viên" }, ...teachers.map((teacher) => ({ value: teacher.id, label: [teacher.fullName, teacher.accountName].filter(Boolean).join(" · ") }))]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo giáo viên" onValueChange={onChange} />) }),
  defineToolbarFilter({ id: "assignment", label: "Phân công", width: 200, active: Boolean(assignmentFilter), value: String(assignmentFilter), defaultValue: "", onChange: (value) => { setAssignmentFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={[{ value: "", label: "Tất cả phân công" }, { value: "NO_PRIMARY", label: "Chưa có giáo viên chính" }]} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo phân công" onValueChange={onChange} />) }),
  defineToolbarFilter({ id: "status", label: "Trạng thái", width: 180, active: Boolean(statusFilter), value: String(statusFilter), defaultValue: "", onChange: (value) => { setStatusFilter(value); setPage(1); }, render: (value, onChange) => (<CustomSelect value={value} options={statusFilterOptions} buttonClassName="!h-[42px] !rounded-lg !ring-0" ariaLabel="Lọc theo trạng thái" onValueChange={onChange} />) })
  ]}
@@ -401,14 +396,10 @@ export function CourseOfferingPanel() {
       <p className="mt-1 text-xs text-slate-500">Để trống để dùng tên tự động.</p>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
         <h3 className="font-bold text-slate-900">Giáo viên phụ trách</h3>
-        <CustomSelect className="mt-3" label="Giáo viên" value={createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy || !createChecked || alreadyAdded} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
+        <CustomSelect className="mt-3" label="Giáo viên" value={createTeacherId} searchable searchPlaceholder="Tìm theo tên hoặc mã giáo viên..." disabled={busy || !createChecked || alreadyAdded} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: [teacher.fullName, teacher.accountName].filter(Boolean).join(" · ") }))]} onValueChange={setCreateTeacherId} />
         <p className="mt-2 text-xs text-slate-500">Mỗi lớp–môn có một giáo viên phụ trách. Có thể phân công sau, trước khi bắt đầu giảng dạy.</p>
       </section>
-      <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">
-        <h3 className="font-bold text-slate-900">Cấu hình sổ điểm</h3>
-        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4"><GradebookPolicyFields policy={createPolicy} onChange={setCreatePolicy} disabled={busy} /></div>
-        <p className="mt-2 text-xs text-slate-500">Sổ điểm được tạo cùng môn học, theo lớp và học kỳ đã chọn.</p>
-      </section>
+
       <p className="mt-4 text-xs text-slate-500">Môn học được lưu ở trạng thái bản nháp. Sau khi thêm, vào cấu hình để bắt đầu giảng dạy.</p>
       </form>
     </Modal>

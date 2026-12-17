@@ -9,8 +9,6 @@ import { Modal } from "@/components/ui/modal";
 import { ApiError, authenticatedUploadRequest } from "@/lib/auth-api";
 import { courseOfferingApi, type CourseImportResult } from "@/lib/course-offering-api";
 import type { AcademicYear, Term } from "@/types/assessment";
-import type { GradePolicy } from "@/types/gradebook";
-import { defaultGradePolicy, GradebookPolicyFields, validGradePolicy } from "./gradebook-policy-fields";
 
 const termStatusLabels: Record<string, string> = { UPCOMING: "Sắp diễn ra", ACTIVE: "Đang diễn ra" };
 
@@ -41,7 +39,6 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
   const openYears = useMemo(() => years.filter((year) => year.status !== "COMPLETED" && !year.deletedAt), [years]);
   const [yearId, setYearId] = useState("");
   const [termId, setTermId] = useState("");
-  const [policy, setPolicy] = useState<GradePolicy>(defaultGradePolicy);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -53,7 +50,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
 
   useEffect(() => {
     if (!open) return;
-    setError(""); setResult(null); setFile(null); setPolicy(defaultGradePolicy);
+    setError(""); setResult(null); setFile(null);
     if (fileRef.current) fileRef.current.value = "";
     setYearId((current) => openYears.some((year) => year.id === current) ? current : openYears.find((year) => year.status === "ACTIVE")?.id ?? openYears[0]?.id ?? "");
   }, [open, openYears]);
@@ -62,7 +59,6 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
     if (!yearTerms.some((term) => term.id === termId)) setTermId(yearTerms.find((term) => term.status === "ACTIVE")?.id ?? yearTerms[0]?.id ?? "");
   }, [yearTerms, termId]);
 
-  const policyValid = validGradePolicy(policy);
 
   async function downloadTemplate() {
     setDownloading(true); setError("");
@@ -80,7 +76,6 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
     const form = new FormData();
     form.append("file", file);
     form.append("termId", termId);
-    form.append("gradebook", JSON.stringify(policy));
     setBusy(true); setProgress("Đang tải tệp lên...");
     try {
       const imported = await authenticatedUploadRequest<CourseImportResult>("/course-offerings/import", form, (_percent, phase) => {
@@ -96,7 +91,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
 
   return <Modal open={open} title="Import môn học theo lớp" description="Tạo hàng loạt môn học ở trạng thái bản nháp cho một học kỳ từ tệp Excel." width="max-w-4xl" bodyClassName="max-h-[72vh] overflow-y-auto" onClose={() => { if (!busy) onClose(); }} footer={<>
     <Button variant="outline" disabled={busy} onClick={onClose}>Đóng</Button>
-    <Button permission="course_offerings.create" type="submit" form="course-offering-import-form" disabled={busy || !termId || !file || !policyValid}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Upload className="size-4" />}{busy ? progress || "Đang import..." : "Import môn học"}</Button>
+    <Button permission="course_offerings.create" type="submit" form="course-offering-import-form" disabled={busy || !termId || !file}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Upload className="size-4" />}{busy ? progress || "Đang import..." : "Import môn học"}</Button>
   </>}>
     <form id="course-offering-import-form" className="space-y-4" onSubmit={(event) => void submit(event)}>
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
@@ -108,7 +103,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs leading-5">
           <li><b>CLASS_CODE</b>, <b>SUBJECT_CODE</b> (bắt buộc): mã lớp thuộc năm học đã chọn và mã môn học.</li>
           <li><b>PRIMARY_TEACHER</b>: tên tài khoản của một giáo viên phụ trách. Có thể để trống để phân công sau.</li>
-          <li><b>DISPLAY_NAME</b>, <b>REGULAR_COLUMNS</b>: tùy chọn, để trống sẽ dùng tên tự động và cấu hình sổ điểm bên dưới.</li>
+          <li><b>DISPLAY_NAME</b>, <b>REGULAR_COLUMNS</b>: tùy chọn, để trống sẽ dùng tên tự động và cấu hình mặc định của môn học.</li>
         </ul>
         <p className="mt-2 text-xs">Dòng lỗi được bỏ qua và báo lại; các dòng hợp lệ vẫn được tạo. Có thể import lại cùng tệp, dòng đã có sẽ được báo trùng.</p>
       </div>
@@ -124,11 +119,7 @@ export function CourseOfferingImportModal({ open, years, terms, onClose, onImpor
         </span>
         <FileInput ref={fileRef} disabled={busy} accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Chọn tệp Excel môn học theo lớp" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
       </label>
-      <section className="border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm mặc định">
-        <h3 className="font-bold text-slate-900">Cấu hình sổ điểm mặc định</h3>
-        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4"><GradebookPolicyFields policy={policy} onChange={setPolicy} disabled={busy} /></div>
-        <p className="mt-2 text-xs text-slate-500">Áp dụng cho mọi dòng; cột REGULAR_COLUMNS trong tệp sẽ ghi đè cho từng dòng.</p>
-      </section>
+
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {result && <div role="status" className="rounded-xl border border-slate-200 p-4 text-sm">
         <p className={`font-bold ${result.createdCount ? "text-emerald-700" : "text-slate-700"}`}>Đã tạo {result.createdCount}/{result.totalRows} môn học</p>

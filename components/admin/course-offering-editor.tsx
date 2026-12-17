@@ -77,8 +77,8 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
   }, [course.id, canReadBook]);
 
   const teacherOptions = [...new Map([
-    ...teachers.map((teacher) => [teacher.id, { value: teacher.id, label: teacher.fullName }] as const),
-    ...(members?.teachers.filter((row) => !row.effectiveTo).map((row) => [row.teacherId, { value: row.teacherId, label: row.user?.fullName ?? row.teacherId }] as const) ?? []),
+    ...teachers.map((teacher) => [teacher.id, { value: teacher.id, label: [teacher.fullName, teacher.accountName].filter(Boolean).join(" · ") }] as const),
+    ...(members?.teachers.filter((row) => !row.effectiveTo).map((row) => [row.teacherId, { value: row.teacherId, label: [row.user?.fullName ?? teachers.find((teacher) => teacher.id === row.teacherId)?.fullName ?? row.teacherId, row.user?.accountName ?? teachers.find((teacher) => teacher.id === row.teacherId)?.accountName].filter(Boolean).join(" · ") }] as const) ?? []),
   ]).values()];
   const hasMarks = Boolean(view?.items.some((item)=>item.resultChannel==="OFFICIAL") || view?.students.some((student) => student.record));
   const bookReadOnly = current.status === "CLOSED" || current.status === "ARCHIVED" || view?.schoolClass?.isActive === false || view?.year?.status === "COMPLETED" || (view ? ["COMPLETED", "LOCKED"].includes(view.term.status) : false);
@@ -141,7 +141,7 @@ export function CourseOfferingEditor({ course, teachers, yearName, termName, sub
           <p className="font-semibold">Phân công cũ cần rà soát</p>
           <p>Đang ghi nhận: {assignedTeachers.map((row) => row.user?.fullName ?? row.teacherId).join(", ")}. Hãy chọn một giáo viên phụ trách. Khi xác nhận, phân công của những người còn lại sẽ kết thúc; lịch sử vẫn được giữ.</p>
         </div>}
-        <CustomSelect label="Giáo viên phụ trách" value={primaryId} disabled={!assignmentsEditable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setTeacherChanged(true); }} />
+        <CustomSelect label="Giáo viên phụ trách" value={primaryId} disabled={!assignmentsEditable || !can("course_offerings.assign")} searchable searchPlaceholder="Tìm theo tên hoặc mã giáo viên..." options={[{ value: "", label: "Chưa phân công" }, ...teacherOptions]} onValueChange={(id) => { setPrimaryId(id); setTeacherChanged(true); }} />
         <p className="text-xs text-slate-500">Mỗi lớp–môn chỉ có một giáo viên phụ trách.</p>
       </section>
       {view && <section className="space-y-3 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">

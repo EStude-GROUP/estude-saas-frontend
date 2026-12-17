@@ -554,7 +554,7 @@ export function AiQuestionGeneratorPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
         <div className="min-w-0 text-sm">
           <p className="font-bold text-slate-800">{selectedJob ? "Xem bộ câu hỏi" : "Tạo bộ câu hỏi mới"}</p>
-          <p role="status" className="mt-0.5 text-xs text-slate-500">{allQuestionsApproved ? "Tất cả câu hỏi đã vào ngân hàng" : dirty ? "Có thay đổi chưa lưu" : selectedJob ? "Đã lưu tự động" : savedAt ? `Bản nháp đã lưu lúc ${new Date(savedAt).toLocaleString("vi-VN")}` : "Chọn tài liệu và cấu hình để bắt đầu"}</p>
+          {!selectedJob || dirty || allQuestionsApproved ? <p role="status" className="mt-0.5 text-xs text-slate-500">{allQuestionsApproved ? "Tất cả câu hỏi đã vào ngân hàng" : dirty ? "Có thay đổi chưa lưu" : savedAt ? `Bản nháp đã lưu lúc ${new Date(savedAt).toLocaleString("vi-VN")}` : "Chọn tài liệu và cấu hình để bắt đầu"}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasSavedDraft && !selectedJob && !savedAt ? <Button variant="outline" size="sm" disabled={workspaceBusy || dirty} onClick={() => void openWorkspaceDraft()}>
@@ -586,9 +586,7 @@ export function AiQuestionGeneratorPage() {
             </span>
             <div>
               <h2 className="font-black text-slate-900">{selectedJob ? "Thông số bộ câu hỏi" : "Cấu hình bộ câu hỏi"}</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {selectedJob ? "Chọn “Tạo bộ mới” để dùng lại hoặc đổi cấu hình" : "Chọn tài liệu PDF và nội dung cần tạo"}
-              </p>
+              {!selectedJob ? <p className="mt-0.5 text-xs text-slate-500">Chọn tài liệu PDF và nội dung cần tạo</p> : null}
             </div>
           </div>
           <div className="grid gap-3">
@@ -634,7 +632,6 @@ export function AiQuestionGeneratorPage() {
                 rows={2}
                 placeholder="Ví dụ: Học sinh phân biệt các dạng chuẩn và áp dụng chuẩn hóa vào một bảng dữ liệu thực tế."
               />
-              <p className="mt-1 text-xs leading-5 text-slate-500">Hệ thống kiểm tra cấu trúc, đáp án và trích dẫn. Giáo viên đối chiếu trước khi đưa vào ngân hàng.</p>
             </Field>
             <div className="grid gap-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -767,11 +764,7 @@ export function AiQuestionGeneratorPage() {
                 <b className="block text-sm text-slate-700">
                   {form.questionType === "ESSAY" ? "Sinh gợi ý đáp án và thang điểm" : "Sinh lời giải chi tiết"}
                 </b>
-                <small className="text-xs text-slate-400">
-                  {form.questionType === "ESSAY"
-                    ? "Các ý chính cần có để bạn chấm bài tự luận; lưu ở phần lời giải của câu hỏi"
-                    : "Giúp kiểm tra đáp án trước khi duyệt"}
-                </small>
+                {form.questionType === "ESSAY" ? <small className="text-xs text-slate-400">Các ý chính cần có để bạn chấm bài tự luận; lưu ở phần lời giải của câu hỏi</small> : null}
               </span>
               <ToggleSwitch
                 checked={form.includeExplanation}

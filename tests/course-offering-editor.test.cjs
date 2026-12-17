@@ -53,7 +53,7 @@ async function setup(t, overrides = {}) {
   loaded._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText, filename);
   let renderer;
   await act(async () => {
-    renderer = create(React.createElement(loaded.exports.CourseOfferingEditor, { course, teachers: [{ id: "t1", fullName: "Cô Lan" }, { id: "t2", fullName: "Cô Hương" }, { id: "t3", fullName: "Thầy Minh" }], yearName: "2026–2027", termName: "HK1", subjectName: "Toán", className: "10A", onClose: () => closed.push(true), onSaved: (value) => saved.push(value) }));
+    renderer = create(React.createElement(loaded.exports.CourseOfferingEditor, { course, teachers: [{ id: "t1", fullName: "Cô Lan", accountName: "GV001" }, { id: "t2", fullName: "Cô Hương" }, { id: "t3", fullName: "Thầy Minh" }], yearName: "2026–2027", termName: "HK1", subjectName: "Toán", className: "10A", onClose: () => closed.push(true), onSaved: (value) => saved.push(value) }));
     await new Promise(setImmediate);
   });
   t.after(async () => { await act(async () => renderer.unmount()); });
@@ -174,4 +174,10 @@ test("a lone historical co-teacher must also be explicitly selected before savin
   await ui.change("Giáo viên phụ trách", "t1");
   await ui.submit();
   assert.deepEqual(ui.writes[0].input.teachers, [{ teacherId: "t1", role: "PRIMARY_TEACHER" }]);
+});
+
+test("assigned teacher options keep directory codes when the membership only has a name", async (t) => {
+ const ui=await setup(t);
+ const selected=ui.field("Giáo viên phụ trách").findAllByType("option").find(o=>o.props.value==='t1');
+ assert.equal(selected.children.join(''),'Cô Lan · GV001');
 });

@@ -377,7 +377,7 @@ test('nullable server fields and catalog loading do not mark an auto-saved job d
   await page.openJob();
   assert.equal(page.renderer.root.findAllByProps({ 'data-unsaved-guard': true }).length, 0);
   assert.doesNotMatch(page.text(), /Có thay đổi chưa lưu/);
-  assert.match(page.text(), /Đã lưu tự động/);
+  assert.doesNotMatch(page.text(), /Đã lưu tự động|Chọn “Tạo bộ mới” để dùng lại hoặc đổi cấu hình|Hệ thống kiểm tra cấu trúc, đáp án và trích dẫn|Giúp kiểm tra đáp án trước khi duyệt/);
 });
 
 test('polling jobs never overwrites a new form being edited', async (t) => {

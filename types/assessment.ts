@@ -275,6 +275,7 @@ export interface Term {
 }
 
 export interface Subject {
+  gradebookPolicy?: Omit<import("./gradebook").GradePolicy, "resultMode">;
   id: string;
   code: string;
   name: string;

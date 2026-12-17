@@ -15,7 +15,7 @@ function load(file,mocks){
 function text(node){return typeof node==='string'?node:node&&typeof node==='object'?(Array.isArray(node)?node.map(text).join(''):(node.children??[]).map(text).join('')):'';}
 const course=(id,status,extra={})=>({id,status,displayName:'Toán - 10A1 - HK1',academicYearId:'year',termId:'term',primaryClassId:'class',subjectId:'subject',activeTeachers:[],activeStudentCount:0,...extra});
 
-async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows,checkCourse,termRows,yearRows}={}){
+async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows,checkCourse,termRows,yearRows,teacherRows}={}){
  const replaced=[],pages=[],cancels=[],bulks=[],creates=[];
  const previousWindow=global.window;
  global.window={location:{search,pathname:'/admin/course-offerings'},history:{state:null,replaceState:(_s,_t,url)=>replaced.push(url)}};
@@ -44,7 +44,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
   '@/components/ui/table-scroll-area':{TableScrollArea:simple('div')},
   '@/components/ui/data-table-footer':{DataTableFooter:({totalItems})=>React.createElement('footer',null,`total:${totalItems}`)},
   '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>yearRows??[{id:'year',name:'2026–2027',status:'ACTIVE',isActive:true}],getTerms:async()=>(termRows??[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}]).map(row=>({isActive:true,...row})),getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
-  '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':{loadAccountDirectory:async()=>[{id:'teacher',fullName:'Cô Lan'}]},
+  '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':{loadAccountDirectory:async()=>teacherRows??[{id:'teacher',fullName:'Cô Lan',accountName:'GV001'}]},
   '@/lib/course-offering-api':{courseOfferingApi:{
    page:async(filter,offset,limit)=>{pages.push({filter,offset,limit});if(limit===1&&checkCourse)return checkCourse(filter);return{items:rows,total,offset,limit};},
    create:async input=>{creates.push(input);return course('created','DRAFT');},
@@ -182,7 +182,7 @@ test('creates a course only with the selections explicitly made in the blank for
  await page.fillCreate();
  await page.change(page.select('Giáo viên'),'teacher');
  await act(async()=>{await page.ui.root.findByProps({id:'course-offering-create-form'}).props.onSubmit({preventDefault(){}});await flush();});
- assert.deepEqual(page.creates,[{termId:'term',primaryClassId:'class',subjectId:'subject',displayNameOverride:'',teachers:[{teacherId:'teacher',role:'PRIMARY_TEACHER'}],gradebook:{regularColumns:2}}]);
+ assert.deepEqual(page.creates,[{termId:'term',primaryClassId:'class',subjectId:'subject',displayNameOverride:'',teachers:[{teacherId:'teacher',role:'PRIMARY_TEACHER'}]}]);
 });
 
 test('changing the year clears dependent choices and never selects replacements',async t=>{
@@ -242,4 +242,18 @@ test('changing semester invalidates prior checks and stale responses cannot perm
  assert.equal(submit().props.disabled,false,'the same class/subject can be created in a different semester');
  const checked=page.pages.filter(call=>call.limit===1).at(-1).filter;
  assert.deepEqual(checked,{termId:'term2',classId:'class',subjectId:'subject'});
+});
+
+
+test('new course hides grade controls and distinguishes teachers with the same name by code',async t=>{
+ const page=await setup(t,{rows:[],total:0,teacherRows:[{id:'teacher',fullName:'Nguyễn An',accountName:'GV001'},{id:'teacher2',fullName:'Nguyễn An',accountName:'GV002'}]});
+ await page.click(page.ui.root.findAllByType('button').find(b=>text(b.children).includes('Thêm môn cho lớp')));
+ await page.fillCreate();
+ const options=page.select('Giáo viên').findAllByType('option').map(o=>({value:o.props.value,label:text(o.children)}));
+ assert.deepEqual(options.slice(1),[{value:'teacher',label:'Nguyễn An · GV001'},{value:'teacher2',label:'Nguyễn An · GV002'}]);
+ assert.equal(page.ui.root.findAllByProps({'aria-label':'Cấu hình sổ điểm'}).length,0);
+ await page.change(page.select('Giáo viên'),'teacher2');
+ await act(async()=>{page.ui.root.findByType('form').props.onSubmit({preventDefault(){}});await flush();});
+ assert.equal(page.creates[0].teachers[0].teacherId,'teacher2');
+ assert.equal(Object.hasOwn(page.creates[0],'gradebook'),false);
 });
