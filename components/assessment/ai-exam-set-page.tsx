@@ -6,23 +6,20 @@ import { CheckCircle2, ClipboardList, FileText, LoaderCircle, Printer, RefreshCw
 import { AssessmentShell, ErrorPanel, LoadingPanel, PageHeading } from "@/components/assessment/assessment-shell";
 import { QuestionFigurePreview } from "@/components/assessment/question-figure-preview";
 import { Button } from "@/components/ui/button";
-import { CustomSelect, Input } from "@/components/ui/form-control";
+import { CustomSelect, Input, Textarea } from "@/components/ui/form-control";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { aiQuestionService, aiQuestionSettingsService, academicDataService, questionBankService } from "@/lib/assessment-api";
 import { attachFigureImages } from "@/lib/ai-question-figures";
 import { savePrintDraft, saveExamSetDraft, type PrintDraft } from "@/lib/exam-print-draft";
 import { useRouter } from "@/lib/portal-navigation";
 import { getVietnameseSubjectName } from "@/lib/subject-localization";
-import { THPT_BLUEPRINTS, blueprintByCode, splitByDifficulty, suggestBlueprint, totalPoints, type ThptSection } from "@/lib/thpt-blueprints";
+import { blueprintByCode, splitByDifficulty, suggestBlueprint, totalPoints, type ThptSection } from "@/lib/thpt-blueprints";
+import { useAuth } from "@/context/auth-context";
+import { ApiError } from "@/lib/auth-api";
+import { examSetWorkspaceKey, loadExamSetWorkspace, saveExamSetWorkspace, type ExamSetPhase as Phase, type ExamSetSection as Section, type ExamSetProgress as Progress, type ExamSetUnit as Unit } from "@/lib/ai-exam-set-workspace";
 import { formatPoints } from "@/lib/thpt";
-import { QUESTION_TYPE_LABELS } from "@/types/assessment";
-import type { AiQuestionJob, Difficulty, GeneratedQuestion, LearningMaterial, Subject, TeacherDifficultySettings } from "@/types/assessment";
-
-type Phase = "setup" | "generating" | "review" | "done";
-type Section = ThptSection & { enabled: boolean };
-type Progress = { job: AiQuestionJob | null; error: string };
-/** One generation job: a slice of a section at a single difficulty. */
-type Unit = { key: string; sectionKey: string; difficulty: Difficulty; count: number };
+import type { Difficulty, GeneratedQuestion, LearningMaterial, Subject, TeacherDifficultySettings } from "@/types/assessment";
 
 const DIFFICULTY_LABELS: Record<Difficulty, string> = { EASY: "Cơ bản", MEDIUM: "Trung bình", HARD: "Khó", VERY_HARD: "Rất khó" };
 const message = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
@@ -50,8 +47,8 @@ function QuestionCard({ q, section, busy, onRemove, onRegenerate }: { q: Generat
       {q.figure && q.figure.kind !== "NONE" ? <QuestionFigurePreview figure={q.figure} /> : null}
       {q.explanation ? <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-5 text-slate-600"><b>Lời giải:</b> {q.explanation}</p> : null}
       <div className="mt-2 flex justify-end gap-2">
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onRegenerate}><RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /> Tạo lại</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove}><Trash2 className="size-4" /> Bỏ câu này</Button>
+        <Button permission="ai_questions.create" size="sm" variant="ghost" disabled={busy} onClick={onRegenerate}><RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /> Tạo lại</Button>
+        <Button permission="ai_questions.approve" size="sm" variant="ghost" disabled={busy} onClick={onRemove}><Trash2 className="size-4" /> Bỏ câu này</Button>
       </div>
     </article>
   );
@@ -59,6 +56,8 @@ function QuestionCard({ q, section, busy, onRemove, onRegenerate }: { q: Generat
 
 export function AiExamSetPage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const workspaceKey = user ? examSetWorkspaceKey(user.id) : "";
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
@@ -72,11 +71,16 @@ export function AiExamSetPage() {
   const [blueprintCode, setBlueprintCode] = useState("MATH");
   const [sections, setSections] = useState<Section[]>(() => blueprintByCode("MATH").sections.map((s) => ({ ...s, enabled: true })));
   const [explain, setExplain] = useState(true);
+  const [customizing, setCustomizing] = useState(false);
+  const [newSetOpen, setNewSetOpen] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const [folder, setFolder] = useState<{ id: string; name: string } | null>(null);
 
   const [phase, setPhase] = useState<Phase>("setup");
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [questions, setQuestions] = useState<Record<string, GeneratedQuestion[]>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const busyQuestionIds = useRef<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<{ draft: PrintDraft; folderName: string; figureFailures: number } | null>(null);
@@ -85,19 +89,35 @@ export function AiExamSetPage() {
   const jobIds = useRef<Record<string, string>>({});
   const creating = useRef<Set<string>>(new Set());
   const createFailures = useRef<Record<string, number>>({});
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const polling = useRef<Set<string>>(new Set());
+  const approvalInFlight = useRef(false);
+  const loadedWorkspaceKey = useRef("");
 
   useEffect(() => {
+    if (!workspaceKey) return;
     let active = true;
-    Promise.all([academicDataService.getMaterialLibrary(), academicDataService.getSubjects(), aiQuestionSettingsService.getMine()])
-      .then(([materialItems, subjectItems, teacherSettings]) => {
+    loadedWorkspaceKey.current = "";
+    setLoading(true);
+    Promise.all([academicDataService.getMaterialLibrary(), academicDataService.getSubjects(), aiQuestionSettingsService.getMine(), academicDataService.getTeacherAssignedClasses()])
+      .then(([materialItems, subjectItems, teacherSettings, classes]) => {
         if (!active) return;
-        const pdfs = materialItems.filter((item) => item.mimeType === "application/pdf" || item.originalName.toLowerCase().endsWith(".pdf"));
+        const assigned = new Set(classes.flatMap((item) => item.subjects.filter((row) => row.isActive !== false).map((row) => row.id)));
+        const allowedSubjects = subjectItems.filter((item) => item.isActive !== false && !item.deletedAt && assigned.has(item.id));
+        const pdfs = materialItems.filter((item) => item.status === "READY" && (item.mimeType === "application/pdf" || item.originalName.toLowerCase().endsWith(".pdf")));
         setMaterials(pdfs);
-        setSubjects(subjectItems);
+        setSubjects(allowedSubjects);
         setSettings(teacherSettings);
-        setMaterialId(pdfs[0]?.id ?? "");
-        const first = subjectItems[0];
-        if (first) selectSubject(first.id, subjectItems);
+        loadedWorkspaceKey.current = workspaceKey;
+        const saved = loadExamSetWorkspace(workspaceKey);
+        if (saved) {
+          setTitle(saved.title); setSubjectId(saved.subjectId); setMaterialId(saved.materialId); setFocus(saved.focus);
+          setBlueprintCode(saved.blueprintCode); setSections(saved.sections); setExplain(saved.explain);
+          setPlan(saved.plan); setProgress(saved.progress); setQuestions(saved.questions); setFolder(saved.folder); setDone(saved.done);
+          jobKeys.current = saved.jobKeys; jobIds.current = saved.jobIds; createFailures.current = saved.createFailures;
+          setPhase(saved.phase);
+        } else if (allowedSubjects.length === 1) selectSubject(allowedSubjects[0].id, allowedSubjects);
       })
       .catch((cause) => active && setLoadError(message(cause, "Không tải được dữ liệu")))
       .finally(() => active && setLoading(false));
@@ -105,7 +125,12 @@ export function AiExamSetPage() {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workspaceKey]);
+
+  useEffect(() => {
+    if (loading || loadError || !workspaceKey || loadedWorkspaceKey.current !== workspaceKey) return;
+    setStorageError(!saveExamSetWorkspace(workspaceKey, { version: 1, title, subjectId, materialId, focus, blueprintCode, sections, explain, phase, progress, questions, plan, jobKeys: jobKeys.current, jobIds: jobIds.current, createFailures: createFailures.current, folder, done }));
+  }, [loading, loadError, workspaceKey, title, subjectId, materialId, focus, blueprintCode, sections, explain, phase, progress, questions, plan, folder, done]);
 
   function applyBlueprint(code: string) {
     setBlueprintCode(code);
@@ -117,7 +142,10 @@ export function AiExamSetPage() {
     const subject = list.find((item) => item.id === id);
     const name = subject ? getVietnameseSubjectName(subject) : "";
     applyBlueprint(suggestBlueprint(name));
-    setTitle((current) => current || (name ? `Đề luyện tập ${name}` : ""));
+    const previousName = list.find((item) => item.id === subjectId);
+    const previousTitle = previousName ? `Đề luyện tập ${getVietnameseSubjectName(previousName)}` : "";
+    setTitle((current) => !current || current === previousTitle ? (name ? `Đề luyện tập ${name}` : "") : current);
+    setMaterialId("");
   }
 
   const subject = subjects.find((item) => item.id === subjectId);
@@ -129,6 +157,11 @@ export function AiExamSetPage() {
   const total = totalPoints(active);
   const totalQuestions = active.reduce((sum, section) => sum + section.count, 0);
   const tooMany = active.some((section) => section.count > maxPerJob);
+  const material = materials.find((item) => item.id === materialId);
+  const materialMismatch = Boolean(material?.assignments?.length && material.assignments.every((item) => item.subjectId !== subjectId));
+  const invalidSections = sections.some((section) => section.enabled && (!Number.isInteger(section.count) || section.count < 1 || !Number.isFinite(section.pointsEach) || section.pointsEach <= 0 || section.pointsEach > 10));
+  const canStart = Boolean(title.trim() && subject && material && active.length && !tooMany && totalQuestions <= 200 && !invalidSections);
+  const levelLabels = Object.fromEntries(settings?.effectiveLevels.map((level) => [level.code, level.label]) ?? Object.entries(DIFFICULTY_LABELS)) as Record<Difficulty, string>;
 
   const sectionOf = useCallback((key: string) => sections.find((section) => section.key === key), [sections]);
   const orderedKeys = useMemo(() => plan.map((unit) => unit.sectionKey).filter((key, index, all) => all.indexOf(key) === index), [plan]);
@@ -141,17 +174,17 @@ export function AiExamSetPage() {
     });
   const sectionDifficultyText = (section: Section) =>
     section.difficulty === "MIXED"
-      ? splitByDifficulty(section.count, levels).map((part) => `${part.count} ${DIFFICULTY_LABELS[part.difficulty].toLowerCase()}`).join(" · ")
+      ? splitByDifficulty(section.count, levels).map((part) => `${part.count} ${levelLabels[part.difficulty].toLowerCase()}`).join(" · ")
       : "";
 
   // Run each section's jobs one after another (easy first) and poll them; sections run side by side.
   useEffect(() => {
-    if (phase !== "generating") return;
+    if (phase !== "generating" || loading || loadedWorkspaceKey.current !== workspaceKey) return;
     let cancelled = false;
     async function advance(sectionKey: string) {
-      const unit = unitsOf(sectionKey).find((candidate) => progress[candidate.key]?.job?.status !== "READY");
+      const unit = unitsOf(sectionKey).find((candidate) => progressRef.current[candidate.key]?.job?.status !== "READY");
       if (!unit) return;
-      const known = progress[unit.key]?.job;
+      const known = progressRef.current[unit.key]?.job;
       if (!jobIds.current[unit.key]) {
         if (creating.current.has(unit.key) || (createFailures.current[unit.key] ?? 0) >= 3) return;
         creating.current.add(unit.key);
@@ -172,21 +205,26 @@ export function AiExamSetPage() {
             },
             jobKeys.current[unit.key],
           );
-          jobIds.current[unit.key] = job.id;
           if (!cancelled) {
+            jobIds.current[unit.key] = job.id;
             setProgress((current) => ({ ...current, [unit.key]: { job, error: "" } }));
             if (job.status === "READY") setQuestions((current) => ({ ...current, [unit.key]: job.questions ?? [] }));
           }
         } catch (cause) {
-          // Typically the school's limit of three running jobs per teacher: wait and try again.
-          createFailures.current[unit.key] = (createFailures.current[unit.key] ?? 0) + 1;
-          if (!cancelled) setProgress((current) => ({ ...current, [unit.key]: { job: null, error: createFailures.current[unit.key] >= 3 ? message(cause, "Không thể tạo phần này") : "Đang chờ đến lượt tạo…" } }));
+          if (cancelled) return;
+          // Capacity errors wait for another job to finish; permission/validation
+          // errors are shown immediately instead of disguised as queueing.
+          const capacity = cause instanceof ApiError && cause.status === 429;
+          createFailures.current[unit.key] = capacity ? 0 : 3;
+          setProgress((current) => ({ ...current, [unit.key]: { job: null, error: capacity ? "Đang chờ lượt tạo còn trống…" : message(cause, "Không thể tạo phần này") } }));
         } finally {
           creating.current.delete(unit.key);
         }
         return;
       }
       if (known?.status === "FAILED") return;
+      if (polling.current.has(unit.key)) return;
+      polling.current.add(unit.key);
       try {
         const job = await aiQuestionService.getJob(jobIds.current[unit.key]);
         if (cancelled) return;
@@ -194,6 +232,8 @@ export function AiExamSetPage() {
         if (job.status === "READY") setQuestions((current) => ({ ...current, [unit.key]: job.questions ?? [] }));
       } catch (cause) {
         if (!cancelled) setProgress((current) => ({ ...current, [unit.key]: { job: current[unit.key]?.job ?? null, error: message(cause, "Không đọc được tiến độ") } }));
+      } finally {
+        polling.current.delete(unit.key);
       }
     }
     const tick = () => void Promise.all(orderedKeys.map((key) => advance(key)));
@@ -204,7 +244,7 @@ export function AiExamSetPage() {
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, plan, progress]);
+  }, [phase, plan, loading, workspaceKey]);
 
   const unitFailed = (unit: Unit) => progress[unit.key]?.job?.status === "FAILED" || (createFailures.current[unit.key] ?? 0) >= 3;
   const allFinished = phase === "generating" && plan.length > 0 && plan.every((unit) => progress[unit.key]?.job?.status === "READY");
@@ -216,20 +256,33 @@ export function AiExamSetPage() {
   function start() {
     setError("");
     if (!title.trim()) return setError("Hãy nhập tên đề.");
-    if (!subjectId) return setError("Chọn môn học được phân công.");
-    if (!materialId) return setError("Chọn tài liệu nguồn (PDF) để AI dựa vào.");
+    if (!subject) return setError("Chọn môn học được phân công.");
+    if (!material) return setError("Chọn tài liệu nguồn (PDF) đã tải lên thành công.");
     if (!active.length) return setError("Bật ít nhất một phần của đề.");
     if (tooMany) return setError(`Mỗi phần tối đa ${maxPerJob} câu theo cấu hình của trường.`);
-    jobKeys.current = {};
+    if (totalQuestions > 200 || invalidSections) return setError("Mỗi bộ đề tối đa 200 câu. Số câu và điểm mỗi câu phải lớn hơn 0.");
+    const nextPlan = buildPlan();
+    if (!nextPlan.length) return setError("Chưa có mức độ khó hợp lệ để tạo đề.");
+    jobKeys.current = Object.fromEntries(nextPlan.map((unit) => [unit.key, crypto.randomUUID()]));
     jobIds.current = {};
     createFailures.current = {};
     setProgress({});
     setQuestions({});
-    setPlan(buildPlan());
+    setDone(null); setFolder(null);
+    setPlan(nextPlan);
     setPhase("generating");
   }
 
+  function newSet() {
+    setNewSetOpen(false); setPhase("setup"); setProgress({}); setQuestions({}); setPlan([]); setDone(null); setFolder(null); setError("");
+    jobKeys.current = {}; jobIds.current = {}; createFailures.current = {};
+    setMaterialId(""); setFocus(""); setCustomizing(false);
+    if (subject) { applyBlueprint(suggestBlueprint(subjectName)); setTitle(`Đề luyện tập ${subjectName}`); }
+  }
+
   async function retry(unit: Unit) {
+    if (busyQuestionIds.current.has(unit.key)) return;
+    markBusy(unit.key, true);
     setError("");
     createFailures.current[unit.key] = 0;
     try {
@@ -241,10 +294,14 @@ export function AiExamSetPage() {
       }
     } catch (cause) {
       setError(message(cause, "Không thể thử lại phần này"));
+    } finally {
+      markBusy(unit.key, false);
     }
   }
 
   function markBusy(id: string, on: boolean) {
+    if (on) busyQuestionIds.current.add(id);
+    else busyQuestionIds.current.delete(id);
     setBusyIds((current) => {
       const next = new Set(current);
       if (on) next.add(id);
@@ -254,6 +311,7 @@ export function AiExamSetPage() {
   }
 
   async function removeQuestion(q: GeneratedQuestion) {
+    if (busyQuestionIds.current.has(q.id) || approvalInFlight.current) return;
     markBusy(q.id, true);
     try {
       await aiQuestionService.reject(q.id);
@@ -266,6 +324,7 @@ export function AiExamSetPage() {
   }
 
   async function regenerate(q: GeneratedQuestion) {
+    if (busyQuestionIds.current.has(q.id) || approvalInFlight.current) return;
     markBusy(q.id, true);
     try {
       const next = await aiQuestionService.regenerate(q.id);
@@ -278,20 +337,19 @@ export function AiExamSetPage() {
   }
 
   async function approveAll() {
+    if (approvalInFlight.current || busyQuestionIds.current.size) return;
     const flat = orderedKeys.flatMap((key) => sectionQuestions(key).map((q) => ({ key, q })));
     if (!flat.length) return setError("Chưa có câu hỏi nào để duyệt.");
+    approvalInFlight.current = true;
     setWorking(true);
     setError("");
     try {
-      let folderName = `Đề AI — ${title.trim()}`.slice(0, 80);
-      let folder;
-      try {
-        folder = await questionBankService.createFolder({ name: folderName });
-      } catch {
-        folderName = `${folderName.slice(0, 60)} (${new Date().toLocaleTimeString("vi-VN")})`;
-        folder = await questionBankService.createFolder({ name: folderName });
+      let targetFolder = folder;
+      if (!targetFolder) {
+        targetFolder = await questionBankService.createFolder({ name: `Đề AI — ${title.trim()}`.slice(0, 80) });
+        setFolder(targetFolder);
       }
-      const results = await aiQuestionService.approveMany(flat.map((item) => item.q.id), folder.id);
+      const results = await aiQuestionService.approveMany(flat.map((item) => item.q.id), targetFolder.id);
       const figureFailures = await attachFigureImages(results);
       const bankId = new Map(results.map((result) => [result.generatedQuestion.id, result.question.id]));
       const items = flat.flatMap(({ key, q }) => {
@@ -299,11 +357,13 @@ export function AiExamSetPage() {
         const section = sectionOf(key);
         return id && section ? [{ questionId: id, points: section.pointsEach }] : [];
       });
-      setDone({ draft: { title: title.trim(), subjectId, subjectName, minutes: blueprint.minutes, items }, folderName, figureFailures });
+      if (items.length !== flat.length) throw new Error("Chưa lưu đủ câu hỏi của bộ đề. Hãy thử duyệt lại.");
+      setDone({ draft: { title: title.trim(), subjectId, subjectName, minutes: blueprint.minutes, items }, folderName: targetFolder.name, figureFailures });
       setPhase("done");
     } catch (cause) {
       setError(message(cause, "Không thể duyệt bộ đề vào ngân hàng"));
     } finally {
+      approvalInFlight.current = false;
       setWorking(false);
     }
   }
@@ -324,58 +384,82 @@ export function AiExamSetPage() {
   if (loadError) return <AssessmentShell><ErrorPanel message={loadError} /></AssessmentShell>;
 
   const reviewCount = orderedKeys.reduce((sum, key) => sum + sectionQuestions(key).length, 0);
+  const reviewPoints = orderedKeys.reduce((sum, key) => sum + sectionQuestions(key).length * (sectionOf(key)?.pointsEach ?? 0), 0);
   return (
     <AssessmentShell>
       <div className="space-y-6">
-        <PageHeading title="Tạo bộ đề AI theo cấu trúc đề thi THPT" description="AI soạn đủ các phần của một đề kiểm tra từ tài liệu của bạn. Bạn xem lại, duyệt vào ngân hàng, rồi cho học sinh làm online hoặc in ra." />
+        <PageHeading title="Tạo bộ đề bằng AI" description="Chọn tài liệu, xem lại câu hỏi, rồi dùng bộ đề để in hoặc giao bài kiểm tra." />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ol aria-label="Các bước tạo bộ đề" className="flex flex-wrap gap-2 sm:gap-4">
+            {["Thiết lập đề", "Xem và duyệt", "Sử dụng bộ đề"].map((label, index) => {
+              const step = phase === "done" ? 2 : phase === "review" ? 1 : 0;
+              return <li key={label} aria-current={step === index ? "step" : undefined} className={`flex items-center gap-2 text-sm font-bold ${step === index ? "text-brand-700" : "text-slate-400"}`}><span className={`grid size-7 place-items-center rounded-full text-xs ${step === index ? "bg-brand-600 text-white" : step > index ? "bg-brand-50 text-brand-700" : "bg-slate-100"}`}>{step > index ? <CheckCircle2 className="size-4" /> : index + 1}</span>{label}</li>;
+            })}
+          </ol>
+          {phase !== "setup" && phase !== "generating" ? <Button variant="outline" size="sm" disabled={working || busyIds.size > 0} onClick={() => setNewSetOpen(true)}>Tạo bộ đề khác</Button> : null}
+        </div>
+        <ConfirmationDialog open={newSetOpen} title="Tạo bộ đề khác?" confirmLabel="Tạo bộ mới" onClose={() => setNewSetOpen(false)} onConfirm={newSet}><p>Các câu đã tạo vẫn có trong Tiến trình tạo câu hỏi AI. Trang này sẽ chuyển sang cấu hình bộ đề mới.</p></ConfirmationDialog>
+        {storageError ? <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Trình duyệt không lưu được trạng thái bộ đề. Hãy giữ trang này mở đến khi hoàn tất.</p> : null}
         {error ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
         {phase === "setup" ? (
-          <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Input label="Tên đề" value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Đề luyện tập Toán giữa kỳ" />
-              <CustomSelect label="Môn học" value={subjectId} options={subjects.map((item) => ({ value: item.id, label: getVietnameseSubjectName(item) }))} placeholder="Chọn môn học" onValueChange={(value) => selectSubject(value)} />
-              <CustomSelect label="Tài liệu nguồn (PDF)" value={materialId} options={materials.map((item) => ({ value: item.id, label: item.originalName }))} placeholder={materials.length ? "Chọn tài liệu" : "Chưa có tài liệu PDF"} onValueChange={setMaterialId} />
-              <Input label="Trọng tâm (không bắt buộc)" value={focus} maxLength={200} onChange={(event) => setFocus(event.target.value)} placeholder="Ví dụ: Chương hàm số bậc hai" />
-              <CustomSelect label="Cấu trúc đề" value={blueprintCode} options={THPT_BLUEPRINTS.map((item) => ({ value: item.code, label: item.label }))} onValueChange={applyBlueprint} />
-              <div className="flex items-end gap-3 pb-2"><ToggleSwitch checked={explain} onCheckedChange={setExplain} aria-label="Kèm lời giải và hướng dẫn chấm" /><span className="text-sm font-bold text-slate-700">Kèm lời giải / hướng dẫn chấm</span></div>
+          <form onSubmit={(event) => { event.preventDefault(); start(); }} className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-4">
+              <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-5">
+                <div><h2 className="font-bold text-slate-900">Thông tin bộ đề</h2><p className="mt-1 text-sm text-slate-500">Chọn môn bạn giảng dạy và tài liệu phù hợp để tạo câu hỏi.</p></div>
+                {!subjects.length ? <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Bạn chưa được phân công môn học. Liên hệ quản trị viên để được phân công trước khi tạo đề.</p> : null}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <CustomSelect label="Môn học" value={subjectId} options={subjects.map((item) => ({ value: item.id, label: getVietnameseSubjectName(item) }))} placeholder="Chọn môn được phân công" onValueChange={(value) => selectSubject(value)} />
+                  <Input label="Tên bộ đề" required value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Ôn tập học kỳ I" />
+                </div>
+                <CustomSelect label="Tài liệu nguồn (PDF)" value={materialId} searchable searchPlaceholder="Tìm tài liệu theo tên..." options={materials.map((item) => ({ value: item.id, label: item.originalName }))} placeholder={materials.length ? "Chọn tài liệu dùng để tạo đề" : "Chưa có tài liệu PDF sẵn sàng"} onValueChange={setMaterialId} />
+                {!materials.length ? <p className="text-sm text-slate-500">Tải tài liệu PDF lên <Link className="font-semibold text-brand-700 underline" href="/teacher/materials">Thư viện tài liệu</Link> để bắt đầu.</p> : null}
+                {materialMismatch ? <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Tài liệu này đang được gán cho môn khác. Hãy kiểm tra nội dung trước khi tạo đề {subjectName}.</p> : null}
+                <Textarea label="Nội dung cần ra đề (không bắt buộc)" rows={3} value={focus} maxLength={200} onChange={(event) => setFocus(event.target.value)} placeholder="Ví dụ: Chỉ ra câu hỏi về chương 2, tập trung vào nguyên nhân và kết quả..." />
+              </section>
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+                  <div><h2 className="font-bold text-slate-900">Cấu trúc đề{subjectName ? ` ${subjectName}` : ""}</h2><p className="mt-1 text-sm text-slate-500">{subject ? "Đã gợi ý sẵn các phần theo môn học. Bạn có thể dùng ngay hoặc điều chỉnh." : "Chọn môn học để xem cấu trúc gợi ý."}</p></div>
+                  <Button variant="outline" size="sm" disabled={!subject} aria-expanded={customizing} onClick={() => setCustomizing((value) => !value)}>{customizing ? "Xong tùy chỉnh" : "Tùy chỉnh cấu trúc"}</Button>
+                </div>
+                {subject ? <div className="divide-y divide-slate-100">
+                  {sections.map((section, index) => <div key={section.key} className={`p-4 sm:p-5 ${!section.enabled ? "bg-slate-50" : ""}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0"><h3 className="text-sm font-bold text-slate-800">{section.title}</h3><p className="mt-1 text-xs text-slate-500">{section.count} câu · {formatPoints(section.pointsEach)} điểm/câu · <span className="font-semibold text-slate-700">{formatPoints(section.count * section.pointsEach)} điểm</span>{!section.enabled ? " · Không sử dụng" : ""}</p></div>
+                      {customizing ? <ToggleSwitch checked={section.enabled} onCheckedChange={(enabled) => setSections((rows) => rows.map((row, i) => i === index ? { ...row, enabled } : row))} aria-label={`Dùng ${section.title}`} /> : <span className="shrink-0 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700">{section.enabled ? `${section.count} câu` : "Đã tắt"}</span>}
+                    </div>
+                    {customizing ? <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Input label="Số câu" aria-label={`Số câu ${section.title}`} type="number" min={1} max={maxPerJob} step={1} required disabled={!section.enabled} value={section.count} onChange={(event) => setSections((rows) => rows.map((row, i) => i === index ? { ...row, count: Number(event.target.value) } : row))} />
+                      <Input label="Điểm mỗi câu" aria-label={`Điểm mỗi câu ${section.title}`} type="number" min={0.01} max={10} step={0.01} required disabled={!section.enabled} value={section.pointsEach} onChange={(event) => setSections((rows) => rows.map((row, i) => i === index ? { ...row, pointsEach: Number(event.target.value) } : row))} />
+                      <CustomSelect label="Độ khó" ariaLabel={`Độ khó ${section.title}`} disabled={!section.enabled} value={section.difficulty} options={[{ value: "MIXED", label: "Phân bổ nhiều mức độ" }, ...levels.map((code) => ({ value: code, label: levelLabels[code] }))]} onValueChange={(value) => setSections((rows) => rows.map((row, i) => i === index ? { ...row, difficulty: value as Section["difficulty"] } : row))} />
+                    </div> : null}
+                    {section.enabled ? <p className="mt-3 text-xs leading-5 text-slate-500">{section.difficulty === "MIXED" ? sectionDifficultyText(section) : levelLabels[section.difficulty]}</p> : null}
+                  </div>)}
+                  {customizing ? <div className="px-4 py-3 sm:px-5"><Button variant="ghost" size="sm" onClick={() => applyBlueprint(suggestBlueprint(subjectName))}><RefreshCw className="size-3.5" />Khôi phục cấu trúc gợi ý</Button></div> : null}
+                </div> : <div className="p-5 text-sm text-slate-400">Chưa chọn môn học</div>}
+                {blueprint.note && subject ? <p className="mx-4 mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{blueprint.note}</p> : null}
+              </section>
             </div>
-            {blueprint.note ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{blueprint.note}</p> : null}
-
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
-                  <tr><th className="p-3">Dùng</th><th className="p-3">Phần</th><th className="p-3">Số câu</th><th className="p-3">Điểm/câu</th><th className="p-3">Độ khó</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {sections.map((section, index) => (
-                    <tr key={section.key}>
-                      <td className="p-3"><ToggleSwitch checked={section.enabled} onCheckedChange={(on) => setSections((rows) => rows.map((row, i) => (i === index ? { ...row, enabled: on } : row)))} aria-label={`Dùng ${section.title}`} /></td>
-                      <td className="p-3"><p className="font-semibold text-slate-800">{section.title}</p><p className="text-xs text-slate-500">{QUESTION_TYPE_LABELS[section.type]}</p></td>
-                      <td className="w-28 p-3"><Input aria-label={`Số câu ${section.title}`} type="number" min={1} max={maxPerJob} value={section.count} onChange={(event) => setSections((rows) => rows.map((row, i) => (i === index ? { ...row, count: Math.max(0, Math.floor(Number(event.target.value) || 0)) } : row)))} /></td>
-                      <td className="w-28 p-3">{formatPoints(section.pointsEach)}</td>
-                      <td className="w-56 p-3"><CustomSelect ariaLabel={`Độ khó ${section.title}`} value={section.difficulty} options={[{ value: "MIXED", label: "Phân hóa (dễ → khó)" }, ...levels.map((code) => ({ value: code, label: DIFFICULTY_LABELS[code] }))]} onValueChange={(value) => setSections((rows) => rows.map((row, i) => (i === index ? { ...row, difficulty: value as Section["difficulty"] } : row)))} />{section.difficulty === "MIXED" && section.count > 0 ? <p className="mt-1 text-[11px] leading-4 text-slate-500">{sectionDifficultyText(section)}</p> : null}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-600">
-                <b>{totalQuestions}</b> câu · tổng <b>{formatPoints(total)}</b> điểm · <b>{blueprint.minutes}</b> phút
-                {Math.abs(total - 10) > 0.001 ? <span className="ml-2 font-semibold text-amber-700">(đề chuẩn có tổng 10 điểm)</span> : null}
-              </p>
-              <Button disabled={working || !active.length} onClick={start}>
-                {working ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Tạo bộ đề
-              </Button>
-            </div>
-            <p className="text-xs text-slate-500">Mỗi phần là một lượt tạo riêng và có thể mất vài phút. Có thể xem thêm lượt tạo trong trang &ldquo;Tạo câu hỏi bằng AI&rdquo;.</p>
-          </section>
+            <aside className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-5 xl:sticky xl:top-20" aria-label="Tóm tắt bộ đề">
+              <h2 className="font-bold text-slate-900">Bộ đề của bạn</h2>
+              <dl className="space-y-3 text-sm">
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Môn học</dt><dd className="text-right font-semibold text-slate-800">{subjectName || "Chưa chọn"}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Số câu</dt><dd className="font-semibold text-slate-800">{subject ? totalQuestions : "—"}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Tổng điểm</dt><dd className="font-semibold text-slate-800">{subject ? formatPoints(total) : "—"}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-slate-500">Thời lượng gợi ý</dt><dd className="font-semibold text-slate-800">{subject ? `${blueprint.minutes} phút` : "—"}</dd></div>
+              </dl>
+              {subject && Math.abs(total - 10) > 0.001 ? <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">Cấu trúc hiện tại có {formatPoints(total)} điểm. Cấu trúc gợi ý có tổng 10 điểm.</p> : null}
+              {tooMany || totalQuestions > 200 ? <p role="alert" className="text-xs text-rose-700">Tối đa {maxPerJob} câu mỗi phần và 200 câu mỗi bộ đề.</p> : null}
+              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4"><span className="text-sm font-semibold text-slate-700">Kèm lời giải</span><ToggleSwitch checked={explain} onCheckedChange={setExplain} aria-label="Kèm lời giải và hướng dẫn chấm" /></div>
+              <Button permission="ai_questions.create" type="submit" className="w-full" disabled={!canStart}><Sparkles className="size-4" />Tạo bộ đề</Button>
+              <p className="text-xs leading-5 text-slate-500">{!subject ? "Chọn môn học để bắt đầu." : !material ? "Chọn tài liệu PDF trước khi tạo đề." : "Bạn sẽ xem và duyệt câu hỏi trước khi dùng bộ đề. AI có thể cần vài phút để hoàn tất."}</p>
+            </aside>
+          </form>
         ) : null}
 
         {phase === "generating" ? (
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-            <p className="font-bold text-slate-800">AI đang soạn đề — bạn có thể để trang này mở</p>
+            <p className="font-bold text-slate-800">AI đang tạo câu hỏi cho bộ đề</p>
             {orderedKeys.map((key) => {
               const section = sectionOf(key);
               const units = unitsOf(key);
@@ -398,7 +482,7 @@ export function AiExamSetPage() {
                               {failed ? `Lỗi: ${job?.errorCode ?? progress[unit.key]?.error ?? "không rõ"}` : job?.status === "READY" ? "Hoàn tất" : job ? `Đã xong ${job.completed}/${job.quantity} câu` : progress[unit.key]?.error || "Chờ đến lượt"}
                             </span>
                           </span>
-                          {job?.status === "READY" ? <CheckCircle2 className="size-4 text-emerald-600" aria-label="Hoàn tất" /> : failed ? <Button size="sm" variant="outline" onClick={() => void retry(unit)}><RefreshCw className="size-4" /> Thử lại</Button> : job ? <LoaderCircle className="size-4 animate-spin text-brand-600" aria-label="Đang tạo" /> : null}
+                          {job?.status === "READY" ? <CheckCircle2 className="size-4 text-emerald-600" aria-label="Hoàn tất" /> : failed ? <Button size="sm" variant="outline" disabled={busyIds.has(unit.key)} onClick={() => void retry(unit)}><RefreshCw className="size-4" /> Thử lại</Button> : job ? <LoaderCircle className="size-4 animate-spin text-brand-600" aria-label="Đang tạo" /> : null}
                         </li>
                       );
                     })}
@@ -407,15 +491,16 @@ export function AiExamSetPage() {
               );
             })}
             {anyFailed ? <p className="flex items-center gap-2 text-sm text-amber-700"><TriangleAlert className="size-4" /> Một phần chưa tạo được. Bấm &ldquo;Thử lại&rdquo; ở phần đó, hoặc quay lại đổi tài liệu.</p> : null}
-            <Button variant="ghost" onClick={() => setPhase("setup")}>Quay lại cấu hình</Button>
+            <p className="text-xs text-slate-500">Bạn có thể rời trang và mở lại trong cùng tab để tiếp tục theo dõi bộ đề.</p>
+            {anyFailed ? <Button variant="outline" onClick={() => setPhase("setup")}>Quay lại cấu hình</Button> : null}
           </section>
         ) : null}
 
         {phase === "review" ? (
           <section className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-              <p className="text-sm text-slate-700"><b>{reviewCount}</b> câu đã sẵn sàng. Xem lại, bỏ hoặc tạo lại câu chưa ưng, rồi duyệt cả bộ vào ngân hàng.</p>
-              <Button disabled={working || !reviewCount} onClick={() => void approveAll()}>
+              <div><p className="text-sm text-slate-700"><b>{reviewCount}</b> câu đã sẵn sàng · <b>{formatPoints(reviewPoints)}</b> điểm. Xem lại câu hỏi, rồi duyệt cả bộ vào ngân hàng.</p>{reviewCount < totalQuestions ? <p className="mt-1 text-xs text-amber-700">Bộ đề còn {reviewCount}/{totalQuestions} câu sau khi bỏ câu hỏi. Tổng điểm được cập nhật theo các câu còn lại.</p> : null}</div>
+              <Button permission="ai_questions.approve" disabled={working || busyIds.size > 0 || !reviewCount} onClick={() => void approveAll()}>
                 {working ? <LoaderCircle className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Duyệt cả bộ vào ngân hàng
               </Button>
             </div>
@@ -439,7 +524,7 @@ export function AiExamSetPage() {
             <p className="flex items-center gap-2 text-lg font-extrabold text-emerald-800"><CheckCircle2 className="size-5" /> Đã lưu {done.draft.items.length} câu vào thư mục &ldquo;{done.folderName}&rdquo;</p>
             {done.figureFailures ? <p className="text-sm text-amber-800">{done.figureFailures} câu có hình chưa gắn được ảnh — mở câu đó trong ngân hàng để chèn ảnh.</p> : null}
             <div className="flex flex-wrap gap-3">
-              <Button onClick={createExam}><ClipboardList className="size-4" /> Tạo bài kiểm tra cho học sinh làm online</Button>
+              <Button permission="exams.create" onClick={createExam}><ClipboardList className="size-4" /> Tạo bài kiểm tra cho học sinh làm online</Button>
               <Button variant="outline" onClick={printSet}><Printer className="size-4" /> In đề / xuất PDF</Button>
               <Link href="/teacher/question-bank"><Button variant="ghost"><FileText className="size-4" /> Xem trong ngân hàng câu hỏi</Button></Link>
             </div>
