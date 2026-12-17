@@ -12,9 +12,9 @@ async function setup(t,options={}){
  const previousWindow=global.window,store=options.store??new Map();
  let intervals=new Set();
  global.window={sessionStorage:{getItem:key=>store.get(key)??null,setItem:(key,value)=>{if(options.storageFailure)throw Error('full');store.set(key,value);}},setInterval:fn=>{intervals.add(fn);return fn;},clearInterval:fn=>intervals.delete(fn)};
- const calls={create:[],reads:[],folders:[],approve:[],print:[],exam:[],routes:[],retry:[]};
+ const calls={create:[],reads:[],folders:[],approve:[],print:[],exam:[],routes:[],retry:[],images:[]};
  const jobs=new Map();
- const makeJob=(id,input,status='READY')=>({id,input,status,quantity:input.quantity,completed:status==='READY'?input.quantity:0,errorCode:null,questions:status==='READY'?Array.from({length:input.quantity},(_,i)=>({id:`${id}-q${i}`,type:input.questionType,content:`Câu hỏi ${id}-${i}`,difficulty:input.difficulty,options:[{id:'a',label:'A',text:'Đáp án'}],correctOptionIds:['a'],explanation:'Lời giải',source:{documentName:'Lịch sử.pdf',page:1}})):[]});
+ const makeJob=(id,input,status='READY')=>({id,input,status,quantity:input.quantity,completed:status==='READY'?input.quantity:0,errorCode:null,questions:status==='READY'?Array.from({length:input.quantity},(_,i)=>({id:`${id}-q${i}`,type:input.questionType,content:`Câu hỏi ${id}-${i}`,difficulty:input.difficulty,options:[{id:'a',label:'A',text:'Đáp án'}],correctOptionIds:['a'],explanation:'Lời giải',figure:options.figure,source:{documentName:'Lịch sử.pdf',page:1}})):[]});
  const filename=path.resolve('components/assessment/ai-exam-set-page.tsx'),loaded=new Module(filename,module);
  loaded.filename=filename;loaded.paths=Module._nodeModulePaths(path.dirname(filename));const original=loaded.require.bind(loaded);
  const mocks={
@@ -23,7 +23,7 @@ async function setup(t,options={}){
  '@/lib/portal-navigation':{useRouter:()=>({push:value=>calls.routes.push(value)})},
  '@/components/ui/portal-link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
  'lucide-react':new Proxy({},{get:()=>()=>null}),
- '@/components/assessment/question-figure-preview':{QuestionFigurePreview:()=>null},
+ '@/components/assessment/question-figure-preview':{QuestionFigurePreview:({figure})=>React.createElement('figure',{'data-kind':figure.kind},figure.caption)},
  '@/components/assessment/assessment-shell':{AssessmentShell:({children})=>React.createElement('main',null,children),LoadingPanel:()=>React.createElement('p',null,'Loading'),ErrorPanel:({message})=>React.createElement('p',{role:'alert'},message),PageHeading:()=>null},
  '@/components/ui/button':{Button:({children,permission,variant,size,...props})=>React.createElement('button',props,children)},
  '@/components/ui/confirmation-dialog':{ConfirmationDialog:({open,onConfirm})=>open?React.createElement('button',{'data-confirm':true,onClick:onConfirm},'Xác nhận'):null},
@@ -33,7 +33,7 @@ async function setup(t,options={}){
  CustomSelect:({label,ariaLabel,value,options,onValueChange,disabled})=>React.createElement('select',{'aria-label':ariaLabel??label,value,disabled,onChange:e=>onValueChange(e.target.value)},options.map(o=>React.createElement('option',{key:o.value,value:o.value},o.label))),
  },
  '@/components/ui/toggle-switch':{ToggleSwitch:({checked,onCheckedChange,...props})=>React.createElement('button',{...props,type:'button',role:'switch','aria-checked':checked,onClick:()=>onCheckedChange(!checked)})},
- '@/lib/ai-question-figures':{attachFigureImages:async()=>0},
+ '@/lib/ai-question-figures':{attachFigureImages:async results=>{calls.images.push(results);return options.figureFailures??0;}},
  '@/lib/exam-print-draft':{savePrintDraft:d=>calls.print.push(d),saveExamSetDraft:d=>calls.exam.push(d)},
  '@/lib/assessment-api':{
  academicDataService:{getSubjects:async()=>subjects,getTeacherAssignedClasses:async()=>[{subjects:options.assigned??[subjects[0]]}],getMaterialLibrary:async()=>[{id:'pdf',originalName:'Lịch sử.pdf',status:'READY',mimeType:'application/pdf'}, {id:'pending',originalName:'Đang tải.pdf',status:'PENDING',mimeType:'application/pdf'}]},
@@ -44,7 +44,7 @@ async function setup(t,options={}){
  getJob:async id=>{calls.reads.push(id);return options.getJob?.(id)??jobs.get(id);},
  retryJob:async id=>{calls.retry.push(id);const job={...jobs.get(id),status:'QUEUED'};return job;},
  reject:async()=>{},regenerate:async id=>{if(options.regenerateWait)await options.regenerateWait;return [...jobs.values()].flatMap(j=>j.questions).find(q=>q.id===id);},
- approveMany:async(ids,folderId)=>{calls.approve.push({ids,folderId});if(options.approveWait)await options.approveWait;if(options.approveFailure&&calls.approve.length===1)throw Error('Lưu thất bại');return ids.map(id=>({generatedQuestion:{id},question:{id:`bank-${id}`}}));},
+ approveMany:async(ids,folderId)=>{calls.approve.push({ids,folderId});if(options.approveWait)await options.approveWait;if(options.approveFailure&&calls.approve.length===1)throw Error('Lưu thất bại');return ids.map(id=>({generatedQuestion:[...jobs.values()].flatMap(j=>j.questions).find(q=>q.id===id),question:{id:`bank-${id}`}}));},
  }},
  };
  loaded.require=id=>Object.hasOwn(mocks,id)?mocks[id]:original(id);
@@ -131,4 +131,36 @@ test('rate-limited progress reads back off rather than generating a burst of req
  await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();await f.tick();assert.equal(f.calls.reads.length,2);
  await f.tick();await f.tick();assert.equal(f.calls.reads.length,2);assert.match(f.text(),/Quá nhiều yêu cầu/);
  now+=31000;await f.tick();assert.equal(f.calls.reads.length,4);
+});
+
+const figureToggle=f=>f.view.root.findAllByType('button').find(b=>b.props['aria-label']==='Ưu tiên hình minh họa');
+const graph={kind:'GRAPH',functions:[{expr:'x^2',label:'y = x²'}],xMin:-3,xMax:3,yMin:-1,yMax:9,caption:'Đồ thị y = x²'};
+test('exam sets prefer figures by default and preserve previews and attachment through refresh and approval',async t=>{
+ const f=await setup(t,{figure:graph});assert.equal(figureToggle(f).props['aria-checked'],true);
+ await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ assert.ok(f.calls.create.every(c=>c.input.preferFigures===true));
+ assert.equal(f.view.root.findAllByType('figure').length,2);await f.remount();
+ assert.equal(f.view.root.findAllByType('figure').length,2);assert.match(f.text(),/Đồ thị y = x²/);
+ await f.click(f.button('Duyệt cả bộ'));assert.equal(f.calls.images[0].length,2);
+ assert.deepEqual(f.calls.images[0][0].generatedQuestion.figure,graph);
+ assert.match(f.text(),/Đã lưu 2 câu/);
+});
+test('figure preference can be turned off and stays off after refresh',async t=>{
+ const f=await setup(t);await f.click(figureToggle(f));await f.remount();
+ assert.equal(figureToggle(f).props['aria-checked'],false);
+ await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ assert.ok(f.calls.create.every(c=>c.input.preferFigures===false));
+ assert.equal(f.view.root.findAllByType('figure').length,0);
+});
+test('old in-progress work keeps its original generation request when resuming',async t=>{
+ const f=await setup(t,{createError:new ApiError('Đang đủ lượt tạo',429)});
+ await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ const saved=JSON.parse(f.store.get('estude:ai-exam-set:v1:teacher'));delete saved.preferFigures;
+ f.store.set('estude:ai-exam-set:v1:teacher',JSON.stringify(saved));
+ await f.remount();assert.equal(f.calls.create.length,4);
+ assert.ok(f.calls.create.slice(2).every(c=>c.input.preferFigures===false));
+});
+test('image upload failures are reported without losing the approved set',async t=>{
+ const f=await setup(t,{figure:graph,figureFailures:1});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ await f.click(f.button('Duyệt cả bộ'));assert.match(f.text(),/1 câu có hình chưa gắn được ảnh/);assert.match(f.text(),/Đã lưu 2 câu/);
 });

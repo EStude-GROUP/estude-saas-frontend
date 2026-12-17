@@ -71,6 +71,7 @@ export function AiExamSetPage() {
   const [blueprintCode, setBlueprintCode] = useState("MATH");
   const [sections, setSections] = useState<Section[]>(() => blueprintByCode("MATH").sections.map((s) => ({ ...s, enabled: true })));
   const [explain, setExplain] = useState(true);
+  const [preferFigures, setPreferFigures] = useState(true);
   const [customizing, setCustomizing] = useState(false);
   const [newSetOpen, setNewSetOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -114,7 +115,7 @@ export function AiExamSetPage() {
         const saved = loadExamSetWorkspace(workspaceKey);
         if (saved) {
           setTitle(saved.title); setSubjectId(saved.subjectId); setMaterialId(saved.materialId); setFocus(saved.focus);
-          setBlueprintCode(saved.blueprintCode); setSections(saved.sections); setExplain(saved.explain);
+          setBlueprintCode(saved.blueprintCode); setSections(saved.sections); setExplain(saved.explain); setPreferFigures(saved.preferFigures ?? (saved.phase === "setup"));
           setPlan(saved.plan); setProgress(saved.progress); setQuestions(saved.questions); setFolder(saved.folder); setDone(saved.done);
           jobKeys.current = saved.jobKeys; jobIds.current = saved.jobIds; createFailures.current = saved.createFailures;
           setPhase(saved.phase);
@@ -130,8 +131,8 @@ export function AiExamSetPage() {
 
   useEffect(() => {
     if (loading || loadError || !workspaceKey || loadedWorkspaceKey.current !== workspaceKey) return;
-    setStorageError(!saveExamSetWorkspace(workspaceKey, { version: 1, title, subjectId, materialId, focus, blueprintCode, sections, explain, phase, progress, questions, plan, jobKeys: jobKeys.current, jobIds: jobIds.current, createFailures: createFailures.current, folder, done }));
-  }, [loading, loadError, workspaceKey, title, subjectId, materialId, focus, blueprintCode, sections, explain, phase, progress, questions, plan, folder, done]);
+    setStorageError(!saveExamSetWorkspace(workspaceKey, { version: 1, title, subjectId, materialId, focus, blueprintCode, sections, explain, preferFigures, phase, progress, questions, plan, jobKeys: jobKeys.current, jobIds: jobIds.current, createFailures: createFailures.current, folder, done }));
+  }, [loading, loadError, workspaceKey, title, subjectId, materialId, focus, blueprintCode, sections, explain, preferFigures, phase, progress, questions, plan, folder, done]);
 
   function applyBlueprint(code: string) {
     setBlueprintCode(code);
@@ -203,6 +204,7 @@ export function AiExamSetPage() {
               difficulty: unit.difficulty,
               quantity: unit.count,
               includeExplanation: explain,
+              preferFigures,
               defaultPoints: section?.pointsEach,
             },
             jobKeys.current[unit.key],
@@ -458,6 +460,10 @@ export function AiExamSetPage() {
               {subject && Math.abs(total - 10) > 0.001 ? <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">Cấu trúc hiện tại có {formatPoints(total)} điểm. Cấu trúc gợi ý có tổng 10 điểm.</p> : null}
               {tooMany || totalQuestions > 200 ? <p role="alert" className="text-xs text-rose-700">Tối đa {maxPerJob} câu mỗi phần và 200 câu mỗi bộ đề.</p> : null}
               <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4"><span className="text-sm font-semibold text-slate-700">Kèm lời giải</span><ToggleSwitch checked={explain} onCheckedChange={setExplain} aria-label="Kèm lời giải và hướng dẫn chấm" /></div>
+              <div className="flex items-start justify-between gap-3 border-t border-slate-100 pt-4">
+                <div><p className="text-sm font-semibold text-slate-700">Ưu tiên hình minh họa</p><p className="mt-1 text-xs leading-5 text-slate-500">Kèm đồ thị, hình học hoặc sơ đồ khi phù hợp với nội dung câu hỏi.</p></div>
+                <ToggleSwitch className="shrink-0" checked={preferFigures} onCheckedChange={setPreferFigures} aria-label="Ưu tiên hình minh họa" />
+              </div>
               <Button permission="ai_questions.create" type="submit" className="w-full" disabled={!canStart}><Sparkles className="size-4" />Tạo bộ đề</Button>
               <p className="text-xs leading-5 text-slate-500">{!subject ? "Chọn môn học để bắt đầu." : !material ? "Chọn tài liệu PDF trước khi tạo đề." : "Bạn sẽ xem và duyệt câu hỏi trước khi dùng bộ đề. AI có thể cần vài phút để hoàn tất."}</p>
             </aside>

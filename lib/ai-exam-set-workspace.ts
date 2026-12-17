@@ -15,6 +15,7 @@ export interface ExamSetWorkspace {
   blueprintCode: string;
   sections: ExamSetSection[];
   explain: boolean;
+  preferFigures?: boolean;
   phase: ExamSetPhase;
   progress: Record<string, ExamSetProgress>;
   questions: Record<string, GeneratedQuestion[]>;
@@ -35,6 +36,7 @@ export function loadExamSetWorkspace(key: string): ExamSetWorkspace | null {
     const value = JSON.parse(window.sessionStorage.getItem(key) || "null") as ExamSetWorkspace | null;
     if (!value || value.version !== 1 || !["setup", "generating", "review", "done"].includes(value.phase)) return null;
     if (![value.title, value.subjectId, value.materialId, value.focus, value.blueprintCode].every((item) => typeof item === "string")) return null;
+    if (value.preferFigures !== undefined && typeof value.preferFigures !== "boolean") return null;
     if (!Array.isArray(value.sections) || !value.sections.length || !value.sections.every((item) => item && typeof item.key === "string" && Number.isInteger(item.count) && item.count >= 0 && Number.isFinite(item.pointsEach))) return null;
     if (!Array.isArray(value.plan) || !value.plan.every((item) => item && typeof item.key === "string" && value.sections.some((section) => section.key === item.sectionKey) && Number.isInteger(item.count) && item.count > 0)) return null;
     if (![value.progress, value.questions, value.jobKeys, value.jobIds, value.createFailures].every((item) => item && typeof item === "object" && !Array.isArray(item))) return null;

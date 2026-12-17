@@ -124,6 +124,7 @@ export interface GeneratedQuestion extends Omit<
   generatedByAi: true;
   sourceFocus?: string | null;
   figure?: QuestionFigure | null;
+  preferFigures?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -143,6 +144,7 @@ export interface GenerateAiQuestionsInput {
   difficulty: Difficulty;
   quantity: number;
   includeExplanation: boolean;
+  preferFigures?: boolean;
   defaultPoints?: number;
 }
 

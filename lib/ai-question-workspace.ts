@@ -13,6 +13,7 @@ export function normalizeAiQuestionForm(form: GenerateAiQuestionsInput): Generat
     difficulty: form.difficulty,
     quantity: form.quantity,
     includeExplanation: form.includeExplanation,
+    ...(form.preferFigures ? { preferFigures: true } : {}),
   };
 }
 
