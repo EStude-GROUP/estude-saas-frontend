@@ -59,7 +59,13 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
  t.after(async()=>{await act(async()=>ui.unmount());global.window=previousWindow;});
  const select=label=>ui.root.findByProps({'aria-label':label});
  const change=async(node,value)=>act(async()=>{node.props.onChange({target:{value}});await flush();});
- return{ui,pages,cancels,bulks,creates,replaced,select,change,confirm:()=>confirm,click:async node=>act(async()=>{node.props.onClick();await flush();})};
+ const fillCreate=async()=>{
+  await change(select('Năm học'),'year');
+  await change(select('Học kỳ'),'term');
+  await change(select('Lớp'),'class');
+  await change(select('Môn học'),'subject');
+ };
+ return{ui,pages,cancels,bulks,creates,replaced,select,change,fillCreate,confirm:()=>confirm,click:async node=>act(async()=>{node.props.onClick();await flush();})};
 }
 
 test('lists courses from the server page with URL filters and sends every filter to the API',async t=>{
@@ -119,11 +125,51 @@ test('selecting all matching courses opens the drafts in batches and reports the
  assert.doesNotMatch(text(ui.toJSON()),/Đã chọn/);
 });
 
+test('new course creation starts blank and resets prior selections when reopened',async t=>{
+ const page=await setup(t,{search:'?academicYearId=year&classId=class&subjectId=subject',checkCourse:()=>({items:[],total:0})});
+ const button=label=>page.ui.root.findAllByType('button').find(node=>text(node)===label);
+ await page.click(button('Thêm môn cho lớp'));
+ for(const label of ['Năm học','Học kỳ','Lớp','Môn học','Giáo viên'])assert.equal(page.select(label).props.value,'',label);
+ assert.equal(page.select('Học kỳ').props.disabled,true);
+ assert.equal(page.select('Lớp').props.disabled,true);
+ assert.equal(page.pages.filter(call=>call.limit===1).length,0,'opening a blank form must not check an arbitrary course');
+ assert.doesNotMatch(text(page.ui.toJSON()),/Không thể thêm trùng|Đang kiểm tra môn học/);
+ await page.fillCreate();
+ await page.change(page.select('Giáo viên'),'teacher');
+ await page.click(button('Hủy'));
+ await page.click(button('Thêm môn cho lớp'));
+ for(const label of ['Năm học','Học kỳ','Lớp','Môn học','Giáo viên'])assert.equal(page.select(label).props.value,'',label);
+ assert.equal(page.ui.root.findAllByType('input').find(node=>node.props.maxLength===120).props.value,'');
+ assert.deepEqual(page.creates,[]);
+});
+
+test('creates a course only with the selections explicitly made in the blank form',async t=>{
+ const page=await setup(t,{checkCourse:()=>({items:[],total:0})});
+ const button=label=>page.ui.root.findAllByType('button').find(node=>text(node)===label);
+ await page.click(button('Thêm môn cho lớp'));
+ await page.fillCreate();
+ await page.change(page.select('Giáo viên'),'teacher');
+ await act(async()=>{await page.ui.root.findByProps({id:'course-offering-create-form'}).props.onSubmit({preventDefault(){}});await flush();});
+ assert.deepEqual(page.creates,[{termId:'term',primaryClassId:'class',subjectId:'subject',displayNameOverride:'',teachers:[{teacherId:'teacher',role:'PRIMARY_TEACHER'}],gradebook:{regularColumns:2}}]);
+});
+
+test('changing the year clears dependent choices and never selects replacements',async t=>{
+ const page=await setup(t,{checkCourse:()=>({items:[],total:0})});
+ const button=label=>page.ui.root.findAllByType('button').find(node=>text(node)===label);
+ await page.click(button('Thêm môn cho lớp'));
+ await page.fillCreate();
+ await page.change(page.select('Giáo viên'),'teacher');
+ await page.change(page.select('Năm học'),'');
+ for(const label of ['Năm học','Học kỳ','Lớp','Giáo viên'])assert.equal(page.select(label).props.value,'',label);
+ assert.equal(page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form').props.disabled,true);
+});
+
 test('checks the exact class/subject/term before enabling create and names the assigned teacher',async t=>{
  let finish;
  const page=await setup(t,{checkCourse:()=>new Promise(resolve=>{finish=resolve;})});
  const button=label=>page.ui.root.findAllByType('button').find(node=>text(node).includes(label));
  await page.click(button('Thêm môn cho lớp'));
+ await page.fillCreate();
  const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
  assert.equal(submit().props.disabled,true);
  assert.match(text(page.ui.toJSON()),/Đang kiểm tra môn học và phân công/);
@@ -133,6 +179,7 @@ test('checks the exact class/subject/term before enabling create and names the a
  assert.match(text(page.ui.toJSON()),/Giáo viên Cô Lan đã được gán dạy môn Toán của lớp 10A1 trong HK1/);
  assert.equal(submit().props.disabled,true);
  assert.equal(page.select('Giáo viên').props.disabled,true);
+ assert.equal(page.select('Giáo viên').props.value,'','the duplicate teacher must not fill the new assignment');
 });
 
 test('a failed duplicate check blocks creation until a successful retry',async t=>{
@@ -140,6 +187,7 @@ test('a failed duplicate check blocks creation until a successful retry',async t
  const page=await setup(t,{checkCourse:()=>{if(fail)throw Error('offline');return{items:[],total:0};}});
  const button=label=>page.ui.root.findAllByType('button').find(node=>text(node).includes(label));
  await page.click(button('Thêm môn cho lớp'));
+ await page.fillCreate();
  const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
  assert.equal(submit().props.disabled,true);
  assert.match(text(page.ui.toJSON()),/Không thể kiểm tra môn học đã có/);
@@ -153,6 +201,7 @@ test('changing semester invalidates prior checks and stale responses cannot perm
  const page=await setup(t,{termRows:[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'},{id:'term2',academicYearId:'year',name:'HK2',status:'UPCOMING'}],checkCourse:filter=>new Promise(resolve=>{if(filter.termId==='term')finishFirst=resolve;else finishSecond=resolve;})});
  const open=page.ui.root.findAllByType('button').find(node=>text(node).includes('Thêm môn cho lớp'));
  await page.click(open);
+ await page.fillCreate();
  await page.change(page.select('Học kỳ'),'term2');
  const submit=()=>page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form');
  await act(async()=>{finishFirst({items:[],total:0});await flush();});

@@ -178,18 +178,17 @@ export function CourseOfferingPanel() {
       setYears(yearRows); setTerms(termRows); setClasses(classRows); setSubjects(subjectRows);
       setTeachers(teacherPage); setGradeLevels(levelRows);
       setReadiness(courseReadiness);
-      setYearId(yearRows.find((year) => year.status !== "COMPLETED")?.id ?? yearRows[0]?.id ?? "");
     }).catch((cause: unknown) => { if (active) setError(errorText(cause)); });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!yearTerms.some((term) => term.id === termId)) setTermId(yearTerms[0]?.id ?? "");
-    if (!yearClasses.some((schoolClass) => schoolClass.id === classId)) setClassId(yearClasses[0]?.id ?? "");
+    if (termId && !yearTerms.some((term) => term.id === termId)) setTermId("");
+    if (classId && !yearClasses.some((schoolClass) => schoolClass.id === classId)) setClassId("");
   }, [yearTerms, yearClasses, termId, classId]);
 
   useEffect(() => {
-    if (!activeSubjects.some((subject) => subject.id === subjectId)) setSubjectId(activeSubjects[0]?.id ?? "");
+    if (subjectId && !activeSubjects.some((subject) => subject.id === subjectId)) setSubjectId("");
   }, [activeSubjects, subjectId]);
 
   useEffect(() => {
@@ -224,9 +223,10 @@ export function CourseOfferingPanel() {
   const createTermName = terms.find((row) => row.id === termId)?.name || "học kỳ đã chọn";
   const policyValid = validGradePolicy(createPolicy);
   const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && createChecked && !alreadyAdded && policyValid;
-  const defaultCreateTitle = [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ");
+  const defaultCreateTitle = termId && classId && subjectId ? [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ") : "";
 
   function openCreate() {
+    setYearId(""); setTermId(""); setClassId(""); setSubjectId("");
     setCreateError("");
     setCreateTitle("");
     setCreateTeacherId("");
@@ -376,10 +376,10 @@ export function CourseOfferingPanel() {
       <form id="course-offering-create-form" onSubmit={(event) => void createCourse(event)}>
       {createError && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{createError}</p>}
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-        <CustomSelect label="Năm học" value={yearId} disabled={busy} options={years.map((year) => ({ value: year.id, label: year.name }))} onValueChange={setYearId} />
-        <CustomSelect label="Học kỳ" value={termId} disabled={busy} options={yearTerms.map((term) => ({ value: term.id, label: `${term.name} · ${termStatusLabels[term.status] ?? term.status}` }))} onValueChange={setTermId} />
-        <CustomSelect label="Lớp" value={classId} disabled={busy} searchable searchPlaceholder="Tìm lớp học..." options={yearClasses.map((schoolClass) => ({ value: schoolClass.id, label: schoolClass.name }))} onValueChange={setClassId} />
-        <CustomSelect label="Môn học" value={subjectId} disabled={busy} searchable searchPlaceholder="Tìm môn học..." options={activeSubjects.map((subject) => ({ value: subject.id, label: [subject.vietnameseName || subject.name, subject.code].filter(Boolean).join(" · ") }))} onValueChange={setSubjectId} />
+        <CustomSelect label="Năm học" value={yearId} disabled={busy} options={[{ value: "", label: "Chọn năm học" }, ...years.map((year) => ({ value: year.id, label: year.name }))]} onValueChange={(value) => { setYearId(value); setTermId(""); setClassId(""); setCreateTeacherId(""); }} />
+        <CustomSelect label="Học kỳ" value={termId} disabled={busy || !yearId} options={[{ value: "", label: "Chọn học kỳ" }, ...yearTerms.map((term) => ({ value: term.id, label: `${term.name} · ${termStatusLabels[term.status] ?? term.status}` }))]} onValueChange={(value) => { setTermId(value); setCreateTeacherId(""); }} />
+        <CustomSelect label="Lớp" value={classId} disabled={busy || !yearId} searchable searchPlaceholder="Tìm lớp học..." options={[{ value: "", label: "Chọn lớp" }, ...yearClasses.map((schoolClass) => ({ value: schoolClass.id, label: schoolClass.name }))]} onValueChange={(value) => { setClassId(value); setCreateTeacherId(""); }} />
+        <CustomSelect label="Môn học" value={subjectId} disabled={busy} searchable searchPlaceholder="Tìm môn học..." options={[{ value: "", label: "Chọn môn học" }, ...activeSubjects.map((subject) => ({ value: subject.id, label: [subject.vietnameseName || subject.name, subject.code].filter(Boolean).join(" · ") }))]} onValueChange={(value) => { setSubjectId(value); setCreateTeacherId(""); }} />
       </fieldset>
       <p className="mt-3 text-sm text-slate-500">Môn học áp dụng cho toàn bộ học sinh trong lớp.</p>
       {termId && classId && subjectId && !createChecked && !createCheckFailed && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang kiểm tra môn học và phân công giáo viên…</p>}
@@ -394,7 +394,7 @@ export function CourseOfferingPanel() {
       <p className="mt-1 text-xs text-slate-500">Để trống để dùng tên tự động.</p>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Phân công giáo viên">
         <h3 className="font-bold text-slate-900">Giáo viên phụ trách</h3>
-        <CustomSelect className="mt-3" label="Giáo viên" value={alreadyAdded ? createCheck.course?.activeTeachers[0]?.teacherId ?? "" : createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy || !createChecked || alreadyAdded} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
+        <CustomSelect className="mt-3" label="Giáo viên" value={createTeacherId} searchable searchPlaceholder="Tìm giáo viên..." disabled={busy || !createChecked || alreadyAdded} options={[{ value: "", label: "Chưa phân công" }, ...teachers.map((teacher) => ({ value: teacher.id, label: teacher.fullName }))]} onValueChange={setCreateTeacherId} />
         <p className="mt-2 text-xs text-slate-500">Mỗi lớp–môn có một giáo viên phụ trách. Có thể phân công sau, trước khi bắt đầu giảng dạy.</p>
       </section>
       <section className="mt-5 border-t border-slate-100 pt-4" aria-label="Cấu hình sổ điểm">
