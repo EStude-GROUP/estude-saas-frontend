@@ -13,7 +13,7 @@ import { authenticatedRequest } from "@/lib/auth-api";
 import { usePermissions } from "@/context/permissions-context";
 import { Button } from "@/components/ui/button";
 import { Input, Checkbox } from "@/components/ui/form-control";
-import { DebouncedSearchInput } from "@/components/ui/debounced-search-input";
+import { PermissionAccountAssignments } from "@/components/admin/permission-account-assignments";
 import { useConfirmation } from "@/components/ui/use-confirmation";
 import { Modal } from "@/components/ui/modal";
 
@@ -45,14 +45,6 @@ interface Catalog {
   }[];
   actions: Record<string, string>;
 }
-interface Account {
-  id: string;
-  fullName: string;
-  accountName: string;
-  role: string;
-  groupIds: string[];
-  custom: boolean;
-}
 const emptyGroup = (): Group => ({
   id: "",
   name: "",
@@ -73,12 +65,8 @@ export function PermissionsPanel() {
   const [notice, setNotice] = useState("");
   const [groupSearch, setGroupSearch] = useState("");
   const [tab, setTab] = useState<"matrix" | "accounts">("matrix");
-  const [search, setSearch] = useState("");
-  const [submittedSearch, setSubmittedSearch] = useState("");
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loadingAccounts, setLoadingAccounts] = useState(false);
-  const [selected, setSelected] = useState<Account | null>(null);
-  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [assignmentDirty, setAssignmentDirty] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [creationDraft, setCreationDraft] = useState<Group | null>(null);
   const [creationError, setCreationError] = useState("");
   const saving = useRef(false);
@@ -94,7 +82,8 @@ export function PermissionsPanel() {
       setCatalog(vocabulary);
       setDraft(data.policy.groups[0] ?? emptyGroup());
       setDirty(false);
-      setSelected(null);
+      setAssignmentDirty(false);
+      setReloadVersion((value) => value + 1);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Không thể tải cấu hình",
@@ -104,33 +93,6 @@ export function PermissionsPanel() {
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    if (tab !== "accounts" || !writable) return;
-    let active = true;
-    setLoadingAccounts(true);
-    setError("");
-    authenticatedRequest<Account[]>(
-      `/permissions/users?search=${encodeURIComponent(submittedSearch)}`,
-    )
-      .then((data) => {
-        if (active) {
-          setAccounts(data);
-          setSelected(null);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active)
-          setError(
-            cause instanceof Error ? cause.message : "Không thể tải tài khoản",
-          );
-      })
-      .finally(() => {
-        if (active) setLoadingAccounts(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [submittedSearch, snapshot?.revision, tab, writable]);
 
   async function choose(group: Group) {
     if (
@@ -208,6 +170,7 @@ export function PermissionsPanel() {
               : `${savedMessage} Không có tài khoản nào bị thay đổi quyền tính năng nên không phát sinh thông báo.`,
       );
       await refresh();
+      return result;
     } catch (cause) {
       (creatingGroup ? setCreationError : setError)(
         cause instanceof Error ? cause.message : "Không thể lưu cấu hình",
@@ -234,11 +197,20 @@ export function PermissionsPanel() {
               ...(writable ? [["accounts", "Gán cho tài khoản"]] : []),
             ] as [typeof tab, string][]
           ).map(([value, label]) => (
-            <Button variant="plain" type="submit"
+            <Button variant="plain" type="button"
               key={value}
               role="tab"
               aria-selected={tab === value}
-              onClick={() => setTab(value)}
+              disabled={busy}
+              onClick={async () => {
+                if (value === tab) return;
+                if ((dirty || assignmentDirty) && !(await confirm({ title: "Bỏ thay đổi chưa lưu", message: "Bỏ các thay đổi chưa lưu trước khi chuyển tab?", confirmLabel: "Bỏ thay đổi", tone: "danger" }))) return;
+                if (dirty) setDraft(snapshot?.policy.groups.find((group) => group.id === draft.id) ?? emptyGroup());
+                setDirty(false);
+                setAssignmentDirty(false);
+                setNotice("");
+                setTab(value);
+              }}
               className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === value ? "bg-brand-600 text-white" : "bg-white text-slate-600"}`}
             >
               {label}
@@ -250,7 +222,7 @@ export function PermissionsPanel() {
           disabled={busy}
           onClick={async () => {
             if (
-              !dirty ||
+              (!dirty && !assignmentDirty) ||
               (await confirm({
                 title: "Tải lại dữ liệu",
                 message: "Tải lại và bỏ thay đổi chưa lưu?",
@@ -431,110 +403,14 @@ export function PermissionsPanel() {
           </div> : <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">Chưa có nhóm quyền. Bấm “Tạo nhóm quyền” để thêm nhóm mới.</p>}
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <DebouncedSearchInput
-              value={search}
-              onValueChange={setSearch}
-              onSearch={setSubmittedSearch}
-              placeholder="Tìm họ tên hoặc tài khoản..."
-            />
-            <p className="text-xs text-slate-500">
-              Hiển thị tối đa 50 tài khoản phù hợp. Nhập tên để tìm thêm.
-            </p>
-            {loadingAccounts ? (
-              <LoaderCircle className="size-5 animate-spin" />
-            ) : (
-              <div className="max-h-[60vh] space-y-2 overflow-auto">
-                {accounts.map((account) => (
-                  <Button variant="plain" type="submit"
-                    key={account.id}
-                    disabled={busy}
-                    className={`w-full rounded-lg border p-3 text-left ${selected?.id === account.id ? "border-brand-400 bg-blue-50" : "border-slate-100"}`}
-                    onClick={() => {
-                      setSelected(account);
-                      setGroupIds(account.groupIds);
-                    }}
-                  >
-                    <span className="block text-sm font-bold">
-                      {account.fullName}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {account.accountName} · {account.role} ·{" "}
-                      {account.custom ? "Gán riêng" : "Nhóm mặc định"}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="font-bold">
-              {selected
-                ? `Nhóm quyền của ${selected.fullName}`
-                : "Chọn tài khoản để gán nhóm quyền"}
-            </h2>
-            <p className="text-sm text-slate-500">
-              Các nhóm được chọn thay thế nhóm mặc định của tài khoản. Quyền là
-              tổng quyền của các nhóm. Không chọn nhóm nào sẽ thu hồi toàn bộ
-              quyền chức năng.
-            </p>
-            {selected && (
-              <>
-                <div className="max-h-[45vh] space-y-3 overflow-auto">
-                  {groups.map((group) => (
-                    <label
-                      key={group.id}
-                      className="flex items-center gap-3 text-sm"
-                    >
-                      <Checkbox
-                        type="checkbox"
-                        disabled={busy}
-                        className="size-4 accent-brand-600"
-                        checked={groupIds.includes(group.id)}
-                        onChange={(event) =>
-                          setGroupIds(
-                            event.target.checked
-                              ? [...groupIds, group.id]
-                              : groupIds.filter((id) => id !== group.id),
-                          )
-                        }
-                      />
-                      {group.name}
-                    </label>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate(
-                        `/permissions/users/${selected.id}`,
-                        "PATCH",
-                        { groupIds },
-                      )
-                    }
-                  >
-                    Lưu nhóm quyền
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate(
-                        `/permissions/users/${selected.id}`,
-                        "PATCH",
-                        { groupIds: null },
-                      )
-                    }
-                  >
-                    Dùng nhóm mặc định
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <PermissionAccountAssignments
+          key={reloadVersion}
+          groups={groups}
+          revision={snapshot.revision}
+          busy={busy}
+          onDirtyChange={setAssignmentDirty}
+          onSave={(accountId, groupIds) => mutate(`/permissions/users/${accountId}`, "PATCH", { groupIds })}
+        />
       )}
       {creationDraft && catalog && (
         <Modal
