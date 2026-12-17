@@ -15,7 +15,7 @@ function load(file,mocks){
 function text(node){return typeof node==='string'?node:node&&typeof node==='object'?(Array.isArray(node)?node.map(text).join(''):(node.children??[]).map(text).join('')):'';}
 const course=(id,status,extra={})=>({id,status,displayName:'Toán - 10A1 - HK1',academicYearId:'year',termId:'term',primaryClassId:'class',subjectId:'subject',activeTeachers:[],activeStudentCount:0,...extra});
 
-async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows,checkCourse,termRows}={}){
+async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,allRows,checkCourse,termRows,yearRows}={}){
  const replaced=[],pages=[],cancels=[],bulks=[],creates=[];
  const previousWindow=global.window;
  global.window={location:{search,pathname:'/admin/course-offerings'},history:{state:null,replaceState:(_s,_t,url)=>replaced.push(url)}};
@@ -43,7 +43,7 @@ async function setup(t,{search='',rows=[course('c1','DRAFT')],total=rows.length,
   '@/components/ui/data-table':Object.fromEntries(['Table','TableBody','TableCell','TableEmptyRow','TableHead','TableHeader','TableLoadingBarRow'].map(k=>[k,k==='TableEmptyRow'?({message})=>React.createElement('p',null,message):simple('div')])),
   '@/components/ui/table-scroll-area':{TableScrollArea:simple('div')},
   '@/components/ui/data-table-footer':{DataTableFooter:({totalItems})=>React.createElement('footer',null,`total:${totalItems}`)},
-  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>[{id:'year',name:'2026–2027',status:'ACTIVE'}],getTerms:async()=>termRows??[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}],getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
+  '@/lib/assessment-api':{academicDataService:{getAcademicYears:async()=>yearRows??[{id:'year',name:'2026–2027',status:'ACTIVE',isActive:true}],getTerms:async()=>(termRows??[{id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'}]).map(row=>({isActive:true,...row})),getClasses:async()=>[{id:'class',academicYearId:'year',name:'10A1',isActive:true}],getSubjects:async()=>[{id:'subject',name:'Math',vietnameseName:'Toán',isActive:true}],getClassRoster:async()=>({students:[]}),getGradeLevels:async()=>[{id:'g11',name:'Khối 11',sortOrder:11}]}},
   '@/lib/auth-api':{ApiError:Error},'@/lib/account-directory':{loadAccountDirectory:async()=>[{id:'teacher',fullName:'Cô Lan'}]},
   '@/lib/course-offering-api':{courseOfferingApi:{
    page:async(filter,offset,limit)=>{pages.push({filter,offset,limit});if(limit===1&&checkCourse)return checkCourse(filter);return{items:rows,total,offset,limit};},
@@ -123,6 +123,38 @@ test('selecting all matching courses opens the drafts in batches and reports the
  assert.match(text(ui.toJSON()),/Đã bắt đầu giảng dạy 1 môn học/);
  assert.match(text(ui.toJSON()),/Cần phân công giáo viên chính/);
  assert.doesNotMatch(text(ui.toJSON()),/Đã chọn/);
+});
+
+test('creation hides completed and inactive years while historical filters retain old years',async t=>{
+ const page=await setup(t,{yearRows:[
+  {id:'year',name:'2026–2027',status:'ACTIVE',isActive:true},
+  {id:'future',name:'2027–2028',status:'UPCOMING',isActive:true},
+  {id:'old',name:'2025–2026',status:'COMPLETED',isActive:true},
+  {id:'inactive',name:'2024–2025',status:'ACTIVE',isActive:false},
+  {id:'deleted',name:'Đã xóa',status:'ACTIVE',isActive:true,deletedAt:'2026-01-01'},
+ ]});
+ const open=page.ui.root.findAllByType('button').find(node=>text(node)==='Thêm môn cho lớp');
+ await page.click(open);
+ const values=label=>page.select(label).findAllByType('option').map(option=>option.props.value);
+ assert.deepEqual(values('Năm học'),['','year','future']);
+ assert.ok(values('Lọc theo năm học').includes('old'));
+ assert.equal(page.select('Năm học').props.value,'');
+ await page.change(page.select('Năm học'),'old');
+ assert.equal(page.select('Năm học').props.value,'','an unavailable year must not remain selected');
+ assert.equal(page.ui.root.findAllByType('button').find(node=>node.props.form==='course-offering-create-form').props.disabled,true);
+});
+
+test('creation only offers active and upcoming semesters in the selected year',async t=>{
+ const page=await setup(t,{termRows:[
+  {id:'term',academicYearId:'year',name:'HK1',status:'ACTIVE'},
+  {id:'next',academicYearId:'year',name:'HK2',status:'UPCOMING'},
+  {id:'completed',academicYearId:'year',name:'Đã kết thúc',status:'COMPLETED'},
+  {id:'locked',academicYearId:'year',name:'Đã khóa',status:'LOCKED'},
+  {id:'inactive',academicYearId:'year',name:'Không hoạt động',status:'ACTIVE',isActive:false},
+ ]});
+ await page.click(page.ui.root.findAllByType('button').find(node=>text(node)==='Thêm môn cho lớp'));
+ await page.change(page.select('Năm học'),'year');
+ assert.deepEqual(page.select('Học kỳ').findAllByType('option').map(option=>option.props.value),['','term','next']);
 });
 
 test('new course creation starts blank and resets prior selections when reopened',async t=>{

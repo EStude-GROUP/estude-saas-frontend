@@ -97,7 +97,8 @@ export function CourseOfferingPanel() {
   const [membersLoading, setMembersLoading] = useState(false);
 
   const selected = courses.find((course) => course.id === selectedId);
-  const yearTerms = useMemo(() => terms.filter((term) => term.academicYearId === yearId && !term.deletedAt), [terms, yearId]);
+  const createYears = useMemo(() => years.filter((year) => year.isActive && !year.deletedAt && (year.status === "ACTIVE" || year.status === "UPCOMING")), [years]);
+  const yearTerms = useMemo(() => terms.filter((term) => term.academicYearId === yearId && term.isActive && !term.deletedAt && (term.status === "ACTIVE" || term.status === "UPCOMING")), [terms, yearId]);
   const yearClasses = useMemo(() => classes.filter((schoolClass) => schoolClass.academicYearId === yearId && schoolClass.isActive && !schoolClass.deletedAt), [classes, yearId]);
   const activeSubjects = useMemo(() => subjects.filter((subject) => subject.isActive && !subject.deletedAt), [subjects]);
 
@@ -183,9 +184,10 @@ export function CourseOfferingPanel() {
   }, []);
 
   useEffect(() => {
+    if (yearId && !createYears.some((year) => year.id === yearId)) setYearId("");
     if (termId && !yearTerms.some((term) => term.id === termId)) setTermId("");
     if (classId && !yearClasses.some((schoolClass) => schoolClass.id === classId)) setClassId("");
-  }, [yearTerms, yearClasses, termId, classId]);
+  }, [createYears, yearId, yearTerms, yearClasses, termId, classId]);
 
   useEffect(() => {
     if (subjectId && !activeSubjects.some((subject) => subject.id === subjectId)) setSubjectId("");
@@ -204,16 +206,20 @@ export function CourseOfferingPanel() {
 
   const [createCheckVersion, setCreateCheckVersion] = useState(0);
   const [createCheck, setCreateCheck] = useState<{ scope: string; status: "loading" | "ready" | "error"; exists: boolean; course: CourseOffering | null }>({ scope: "", status: "loading", exists: false, course: null });
+  const createContextReady = createYears.some((year) => year.id === yearId)
+    && yearTerms.some((term) => term.id === termId)
+    && yearClasses.some((schoolClass) => schoolClass.id === classId)
+    && activeSubjects.some((subject) => subject.id === subjectId);
   const createScope = `${termId}:${classId}:${subjectId}`;
   useEffect(() => {
-    if (!createOpen || !termId || !classId || !subjectId) return;
+    if (!createOpen || !createContextReady) return;
     let active = true;
     setCreateCheck({ scope: createScope, status: "loading", exists: false, course: null });
     courseOfferingApi.page({ termId, classId, subjectId }, 0, 1)
       .then((result) => { if (active) setCreateCheck({ scope: createScope, status: "ready", exists: result.total > 0, course: result.items[0] ?? null }); })
       .catch(() => { if (active) setCreateCheck({ scope: createScope, status: "error", exists: false, course: null }); });
     return () => { active = false; };
-  }, [createOpen, termId, classId, subjectId, createScope, createCheckVersion]);
+  }, [createOpen, createContextReady, termId, classId, subjectId, createScope, createCheckVersion]);
   const createChecked = createCheck.scope === createScope && createCheck.status === "ready";
   const alreadyAdded = createChecked && createCheck.exists;
   const createCheckFailed = createCheck.scope === createScope && createCheck.status === "error";
@@ -222,7 +228,7 @@ export function CourseOfferingPanel() {
   const createClassName = classes.find((row) => row.id === classId)?.name || "đã chọn";
   const createTermName = terms.find((row) => row.id === termId)?.name || "học kỳ đã chọn";
   const policyValid = validGradePolicy(createPolicy);
-  const canCreate = readiness.dbPrepared && Boolean(termId && classId && subjectId) && createChecked && !alreadyAdded && policyValid;
+  const canCreate = readiness.dbPrepared && createContextReady && createChecked && !alreadyAdded && policyValid;
   const defaultCreateTitle = termId && classId && subjectId ? [subjects.find((row) => row.id === subjectId)?.vietnameseName || subjects.find((row) => row.id === subjectId)?.name, classes.find((row) => row.id === classId)?.name, terms.find((row) => row.id === termId)?.name].filter(Boolean).join(" - ") : "";
 
   function openCreate() {
@@ -376,11 +382,12 @@ export function CourseOfferingPanel() {
       <form id="course-offering-create-form" onSubmit={(event) => void createCourse(event)}>
       {createError && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{createError}</p>}
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-        <CustomSelect label="Năm học" value={yearId} disabled={busy} options={[{ value: "", label: "Chọn năm học" }, ...years.map((year) => ({ value: year.id, label: year.name }))]} onValueChange={(value) => { setYearId(value); setTermId(""); setClassId(""); setCreateTeacherId(""); }} />
+        <CustomSelect label="Năm học" value={yearId} disabled={busy} options={[{ value: "", label: "Chọn năm học" }, ...createYears.map((year) => ({ value: year.id, label: year.name }))]} onValueChange={(value) => { setYearId(value); setTermId(""); setClassId(""); setCreateTeacherId(""); }} />
         <CustomSelect label="Học kỳ" value={termId} disabled={busy || !yearId} options={[{ value: "", label: "Chọn học kỳ" }, ...yearTerms.map((term) => ({ value: term.id, label: `${term.name} · ${termStatusLabels[term.status] ?? term.status}` }))]} onValueChange={(value) => { setTermId(value); setCreateTeacherId(""); }} />
         <CustomSelect label="Lớp" value={classId} disabled={busy || !yearId} searchable searchPlaceholder="Tìm lớp học..." options={[{ value: "", label: "Chọn lớp" }, ...yearClasses.map((schoolClass) => ({ value: schoolClass.id, label: schoolClass.name }))]} onValueChange={(value) => { setClassId(value); setCreateTeacherId(""); }} />
         <CustomSelect label="Môn học" value={subjectId} disabled={busy} searchable searchPlaceholder="Tìm môn học..." options={[{ value: "", label: "Chọn môn học" }, ...activeSubjects.map((subject) => ({ value: subject.id, label: [subject.vietnameseName || subject.name, subject.code].filter(Boolean).join(" · ") }))]} onValueChange={(value) => { setSubjectId(value); setCreateTeacherId(""); }} />
       </fieldset>
+      {!createYears.length && <p className="mt-3 text-sm text-amber-700">Chưa có năm học đang diễn ra hoặc sắp diễn ra để thêm môn.</p>}
       <p className="mt-3 text-sm text-slate-500">Môn học áp dụng cho toàn bộ học sinh trong lớp.</p>
       {termId && classId && subjectId && !createChecked && !createCheckFailed && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang kiểm tra môn học và phân công giáo viên…</p>}
       {createCheckFailed && <div role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">Không thể kiểm tra môn học đã có. Vui lòng thử lại trước khi thêm.<Button variant="ghost" size="sm" onClick={() => setCreateCheckVersion((version) => version + 1)}>Thử lại</Button></div>}
