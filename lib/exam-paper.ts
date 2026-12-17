@@ -1,4 +1,4 @@
-import { THPT_PART_TITLES, thptPartOf, type ThptPart } from "@/lib/thpt";
+import { ROMAN, THPT_PART_TITLES, thptPartOf, type ThptPart } from "@/lib/thpt";
 import type { ExamQuestion, QuestionType } from "@/types/assessment";
 
 export interface PaperQuestion {
@@ -102,7 +102,8 @@ export function buildPaper(questions: PaperQuestion[], versionCount: number, fir
           label: q.type === "TRUE_FALSE_SET" ? String.fromCharCode(97 + index) : String.fromCharCode(65 + index),
         })),
       }));
-      parts.push({ part, title: THPT_PART_TITLES[part], instruction: PART_RULES[part](lettered.length), questions: lettered });
+      const title = THPT_PART_TITLES[part].replace(/^PHẦN [IV]+\./, `PHẦN ${ROMAN[parts.length]}.`);
+      parts.push({ part, title, instruction: PART_RULES[part](lettered.length), questions: lettered });
     });
     versions.push({ code: String(firstCode + v), parts });
   }

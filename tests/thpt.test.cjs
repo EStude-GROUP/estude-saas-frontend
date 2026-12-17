@@ -96,3 +96,11 @@ test("printing supports nested legacy questions and frozen snapshot images, reje
  assert.throws(()=>paper.paperQuestionsFromExam([{questionId:'missing',order:0,points:1}]),/nội dung câu 1/);
  assert.throws(()=>paper.paperQuestionsFromExam([{...image,imageUrl:null}]),/ảnh câu 1/);
 });
+
+test("mixed classroom papers number only their present sections without skipping II or III",()=>{
+ const choices={id:'choice',type:'SINGLE_CHOICE',content:'Tính tổng',options:[{id:'a',text:'2'}],correctOptionIds:['a'],points:4};
+ const essay={id:'essay',type:'ESSAY',content:'Trình bày cách giải',options:[],correctOptionIds:[],points:6};
+ const mixed=paper.buildPaper([choices,essay],1)[0];
+ assert.match(mixed.parts[0].title,/^PHẦN I\./);assert.match(mixed.parts[1].title,/^PHẦN II\./);assert.equal(mixed.parts[1].part,4,'keeps the type identity for grading');
+ assert.match(paper.buildPaper([essay],1)[0].parts[0].title,/^PHẦN I\./);
+});

@@ -2,7 +2,7 @@ import { parseFigureExpr } from "@/lib/figure-expr";
 import { resolveHiddenEdges } from "@/lib/solid-visibility";
 import type { QuestionFigure, QuestionFigureShape } from "@/types/assessment";
 
-const FONT = "Arial, sans-serif";
+const FONT = '"Times New Roman", Times, "Liberation Serif", serif';
 const COLORS = ["#2563eb", "#dc2626", "#059669"];
 
 function niceStep(span: number): number {
@@ -307,7 +307,7 @@ export function figureAspect(f: QuestionFigure): number {
   return f.kind === "GRAPH" ? 0.62 : f.kind === "SOLID" ? 0.8 : f.kind === "DIAGRAM" ? 0.6 : 0.7;
 }
 
-/** Paints the branded question card (text, then optional figure) on the canvas. */
+/** Paints the question on white paper, with no app branding or decorative frame. */
 export type CardPicture = { source: CanvasImageSource; width: number; height: number };
 
 export function paintQuestionCard(canvas: HTMLCanvasElement, text: string, figure?: QuestionFigure | null, picture?: CardPicture | null): boolean {
@@ -331,22 +331,16 @@ export function paintQuestionCard(canvas: HTMLCanvasElement, text: string, figur
   const pictureH = picture ? Math.round((pictureW * picture.height) / picture.width) : 0;
   const figH = !hasFigure ? 0 : picture ? pictureH : figure ? Math.round(figW * figureAspect(figure) * (figure.kind === "GRAPH" ? 0.8 : 1)) : 0;
   const caption = hasFigure && !picture && figure?.caption ? 44 : 0;
-  const textBottom = 172 + lines.length * lineHeight;
+  const textTop = 56;
+  const textBottom = textTop + lines.length * lineHeight;
   canvas.width = width;
-  canvas.height = Math.max(420, textBottom + 40 + (hasFigure ? figH + caption + 20 : 0) + 40);
-  ctx.fillStyle = "#f8fafc";
+  canvas.height = textBottom + (hasFigure ? figH + caption + 40 : 0) + 36;
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#1d4ed8";
-  ctx.fillRect(0, 0, 14, canvas.height);
-  ctx.font = `700 24px ${FONT}`;
-  ctx.fillStyle = "#2563eb";
   ctx.textAlign = "left";
-  ctx.fillText("EStude  •  CÂU HỎI", pad, 78);
-  ctx.strokeStyle = "#dbeafe";
-  ctx.beginPath(); ctx.moveTo(pad, 112); ctx.lineTo(width - pad, 112); ctx.stroke();
   ctx.font = `32px ${FONT}`;
   ctx.fillStyle = "#0f172a";
-  lines.forEach((line, index) => ctx.fillText(line, pad, 172 + index * lineHeight));
+  lines.forEach((line, index) => ctx.fillText(line, pad, textTop + index * lineHeight));
   if (picture && hasFigure) {
     ctx.drawImage(picture.source, pad + (figW - pictureW) / 2, textBottom + 20, pictureW, pictureH);
   } else if (hasFigure && figure) {

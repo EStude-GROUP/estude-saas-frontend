@@ -261,7 +261,24 @@ main > div > div.pb-8 > div.mb-6:first-child {
 }
 
 /* Printed exam papers: hide the app chrome and print only the paper. */
+.print-paper {
+  font-family: "Times New Roman", Times, "Liberation Serif", serif;
+  font-size: 13pt;
+  line-height: 1.35;
+}
+.print-question-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 160mm;
+  margin: 6pt auto;
+  object-fit: contain;
+  border: 0;
+  background: white;
+}
 @media print {
+  html, body { background: white !important; }
   body * { visibility: hidden !important; }
   .print-paper, .print-paper * { visibility: visible !important; }
   .print-paper { position: absolute; left: 0; top: 0; width: 100%; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: 0 !important; }

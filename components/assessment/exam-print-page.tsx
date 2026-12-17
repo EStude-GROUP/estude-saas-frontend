@@ -10,11 +10,14 @@ import { examService, questionBankService } from "@/lib/assessment-api";
 import { buildPaper, paperQuestionsFromExam, type PaperQuestion } from "@/lib/exam-paper";
 import { loadPrintDraft } from "@/lib/exam-print-draft";
 import { toVietnameseSubjectName } from "@/lib/subject-localization";
+import { useTenant } from "@/context/tenant-context";
+import { prepareQuestionImageForPrint } from "@/lib/print-question-image";
 
 type Loaded = { title: string; subjectName: string; minutes: number; questions: PaperQuestion[] };
 
 /** Print preview of a THPT-format paper from an exam (examId) or from a fresh AI set (session hand-off). */
 export function ExamPrintPage({ examId }: { examId?: string }) {
+  const tenant = useTenant();
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [printing, setPrinting] = useState(false);
@@ -46,7 +49,15 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
       return { title: draft.title, subjectName: draft.subjectName, minutes: draft.minutes, questions };
     }
     load()
-      .then((value) => active && setData(value))
+      .then(async (value) => {
+        const images = new Map<string, Promise<string>>();
+        const questions = await Promise.all(value.questions.map(async (question) => {
+          if (!question.imageEnabled || !question.imageUrl) return question;
+          if (!images.has(question.imageUrl)) images.set(question.imageUrl, prepareQuestionImageForPrint(question.imageUrl));
+          return { ...question, imageUrl: await images.get(question.imageUrl) };
+        }));
+        if (active) setData({ ...value, questions });
+      })
       .catch((cause) => active && setError(cause instanceof Error ? cause.message : "Không tải được đề để in"));
     return () => {
       active = false;
@@ -86,7 +97,7 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
           {printError ? <p role="alert" className="w-full text-sm text-rose-700">{printError}</p> : null}
           <p className="w-full text-xs text-slate-500">Mẹo: khi in, bỏ chọn &ldquo;Đầu trang và chân trang&rdquo; và chọn khổ A4. Trang đáp án nên chỉ giáo viên giữ.</p>
         </div>
-        <ExamPaper versions={versions} meta={{ title: data.title, subjectName: data.subjectName, minutes: data.minutes }} showKey={showKey} showSheet={showSheet} />
+        <ExamPaper versions={versions} meta={{ title: data.title, subjectName: data.subjectName, minutes: data.minutes, schoolName: tenant?.branding.displayName || tenant?.name }} showKey={showKey} showSheet={showSheet} />
       </div>
     </AssessmentShell>
   );

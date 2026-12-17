@@ -1,14 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
 import { answerKeyText, paperTotalPoints, type PaperPart, type PaperQuestion, type PaperVersion } from "@/lib/exam-paper";
-import { formatPoints } from "@/lib/thpt";
+import { formatPoints, ROMAN, type ThptPart } from "@/lib/thpt";
 
 export interface PaperMeta {
   title: string;
   subjectName: string;
   minutes: number;
+  schoolName?: string;
 }
 
 const bubble = "inline-grid size-[18px] place-items-center rounded-full border border-slate-700 text-[9px] font-bold leading-none";
+const partNumber = (version: PaperVersion, part: ThptPart) => ROMAN[version.parts.findIndex((item) => item.part === part)];
 
 function QuestionBlock({ q, number }: { q: PaperQuestion; number: number }) {
   const showImage = q.imageEnabled && q.imageUrl;
@@ -18,7 +20,7 @@ function QuestionBlock({ q, number }: { q: PaperQuestion; number: number }) {
       {showImage ? (
         <>
           <p><b>Câu {number}.</b></p>
-          <img src={q.imageUrl ?? ""} alt={`Nội dung câu ${number}`} className="mt-1 max-h-[420px] max-w-full" />
+          <img src={q.imageUrl ?? ""} alt={`Nội dung câu ${number}`} className="print-question-image" />
         </>
       ) : (
         <p className="whitespace-pre-line"><b>Câu {number}.</b> {q.content}</p>
@@ -58,7 +60,7 @@ function AnswerSheet({ version, meta }: { version: PaperVersion; meta: PaperMeta
       <p className="mt-3">Họ, tên thí sinh: ................................................ Lớp: .............. Số báo danh: ..............</p>
       {one ? (
         <div className="mt-4">
-          <p className="mb-1 font-bold">PHẦN I <span className="font-normal italic">(chọn một phương án, tô kín ô tròn)</span></p>
+          <p className="mb-1 font-bold">PHẦN {partNumber(version, 1)} <span className="font-normal italic">(chọn một phương án, tô kín ô tròn)</span></p>
           <div className="grid grid-cols-4 gap-x-6 gap-y-1.5">
             {one.questions.map((q, index) => (
               <div key={q.id} className="flex items-center gap-1.5">
@@ -71,7 +73,7 @@ function AnswerSheet({ version, meta }: { version: PaperVersion; meta: PaperMeta
       ) : null}
       {two ? (
         <div className="mt-5">
-          <p className="mb-1 font-bold">PHẦN II <span className="font-normal italic">(mỗi ý chọn Đúng hoặc Sai)</span></p>
+          <p className="mb-1 font-bold">PHẦN {partNumber(version, 2)} <span className="font-normal italic">(mỗi ý chọn Đúng hoặc Sai)</span></p>
           <table className="w-full border-collapse text-center text-xs">
             <thead>
               <tr>
@@ -96,7 +98,7 @@ function AnswerSheet({ version, meta }: { version: PaperVersion; meta: PaperMeta
       ) : null}
       {three ? (
         <div className="mt-5">
-          <p className="mb-1 font-bold">PHẦN III <span className="font-normal italic">(điền số, mỗi ô một ký tự, tối đa 4 ô)</span></p>
+          <p className="mb-1 font-bold">PHẦN {partNumber(version, 3)} <span className="font-normal italic">(điền số, mỗi ô một ký tự, tối đa 4 ô)</span></p>
           <div className="grid grid-cols-3 gap-x-6 gap-y-2">
             {three.questions.map((q, index) => (
               <div key={q.id} className="flex items-center gap-2">
@@ -138,7 +140,7 @@ function AnswerKey({ version, meta }: { version: PaperVersion; meta: PaperMeta }
           <ol className="mt-1 space-y-1.5">
             {explained.map(({ part, q, number }) => (
               <li key={q.id} className="break-inside-avoid whitespace-pre-line">
-                <b>{part.part === 1 ? "I" : part.part === 2 ? "II" : part.part === 3 ? "III" : "IV"}.{number}</b> ({formatPoints(q.points)} đ) {q.explanation}
+                <b>{partNumber(version, part.part)}.{number}</b> ({formatPoints(q.points)} đ) {q.explanation}
               </li>
             ))}
           </ol>
@@ -150,7 +152,7 @@ function AnswerKey({ version, meta }: { version: PaperVersion; meta: PaperMeta }
 
 export function ExamPaper({ versions, meta, showKey, showSheet }: { versions: PaperVersion[]; meta: PaperMeta; showKey: boolean; showSheet: boolean }) {
   return (
-    <div className="print-paper mx-auto w-full max-w-[794px] bg-white p-10 font-serif text-[14px] leading-6 text-black shadow-card">
+    <div className="print-paper mx-auto w-full max-w-[794px] bg-white p-6 text-black shadow-card sm:p-10">
       {versions.map((version) => {
         const all = version.parts.flatMap((p) => p.questions);
         return (
@@ -158,8 +160,8 @@ export function ExamPaper({ versions, meta, showKey, showSheet }: { versions: Pa
             <section className="break-after-page">
               <header className="grid grid-cols-[1fr_1.4fr] gap-4 border-b border-black pb-3 text-center">
                 <div>
-                  <p className="font-bold uppercase">Đề kiểm tra theo định dạng</p>
-                  <p className="font-bold uppercase">thi tốt nghiệp THPT</p>
+                  <p className="font-bold uppercase">{meta.schoolName || "Đề kiểm tra"}</p>
+                  <div className="mx-auto mt-2 w-24 border-t border-black" />
                   <p className="mt-1 text-xs italic">Đề có {all.length} câu · {formatPoints(paperTotalPoints(all))} điểm</p>
                 </div>
                 <div>
@@ -169,7 +171,7 @@ export function ExamPaper({ versions, meta, showKey, showSheet }: { versions: Pa
                 </div>
               </header>
               <div className="mt-2 flex items-end justify-between gap-4">
-                <p>Họ, tên thí sinh: ................................................... Số báo danh: ..............</p>
+                <p>Họ và tên: ........................................ Lớp: ............ Số báo danh: ............</p>
                 <p className="shrink-0 border border-black px-3 py-0.5 font-bold">Mã đề: {version.code}</p>
               </div>
               {version.parts.map((part) => <PartBlock key={part.part} part={part} />)}
