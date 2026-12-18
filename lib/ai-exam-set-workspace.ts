@@ -1,6 +1,7 @@
 import type { AiQuestionJob, Difficulty, GeneratedQuestion } from "@/types/assessment";
 import type { PrintDraft } from "@/lib/exam-print-draft";
 import type { ThptSection } from "@/lib/thpt-blueprints";
+import type { ExamSetTemplate } from "@/lib/ai-exam-set-template";
 
 export type ExamSetPhase = "setup" | "generating" | "review" | "done";
 export type ExamSetSection = ThptSection & { enabled: boolean };
@@ -13,6 +14,8 @@ export interface ExamSetWorkspace {
   materialId: string;
   focus: string;
   blueprintCode: string;
+  minutes?: number;
+  template?: ExamSetTemplate;
   sections: ExamSetSection[];
   explain: boolean;
   preferFigures?: boolean;
@@ -37,6 +40,8 @@ export function loadExamSetWorkspace(key: string): ExamSetWorkspace | null {
     if (!value || value.version !== 1 || !["setup", "generating", "review", "done"].includes(value.phase)) return null;
     if (![value.title, value.subjectId, value.materialId, value.focus, value.blueprintCode].every((item) => typeof item === "string")) return null;
     if (value.preferFigures !== undefined && typeof value.preferFigures !== "boolean") return null;
+    if (value.minutes !== undefined && (!Number.isInteger(value.minutes) || value.minutes < 1 || value.minutes > 600)) return null;
+    if (value.template !== undefined && (!value.template || typeof value.template.id !== "string" || typeof value.template.name !== "string" || !Number.isInteger(value.template.revision) || !value.template.config)) return null;
     if (!Array.isArray(value.sections) || !value.sections.length || !value.sections.every((item) => item && typeof item.key === "string" && Number.isInteger(item.count) && item.count >= 0 && Number.isFinite(item.pointsEach))) return null;
     if (!Array.isArray(value.plan) || !value.plan.every((item) => item && typeof item.key === "string" && value.sections.some((section) => section.key === item.sectionKey) && Number.isInteger(item.count) && item.count > 0)) return null;
     if (![value.progress, value.questions, value.jobKeys, value.jobIds, value.createFailures].every((item) => item && typeof item === "object" && !Array.isArray(item))) return null;

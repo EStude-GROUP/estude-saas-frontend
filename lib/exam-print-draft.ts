@@ -1,5 +1,7 @@
 /** Hand-off between the AI exam-set page and the print / exam-creation pages (survives a navigation, not a new tab). */
+import type { ExamPrintTemplateConfig } from "@/lib/exam-print-templates";
 export interface PrintDraft {
+  templateConfig?: ExamPrintTemplateConfig;
   title: string;
   subjectId?: string;
   subjectName: string;

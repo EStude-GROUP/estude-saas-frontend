@@ -5,9 +5,11 @@ import { assessmentPurposeLabels, type AssessmentPurpose } from "@/lib/internal-
 import { answerReleaseLabel } from "@/lib/exam-answer-release";
 import { answerModeLabels, answerModeOf, suggestedAnswerMode } from "@/lib/exam-photo";
 import { takeExamSetDraft } from "@/lib/exam-print-draft";
+import { aiExamSetService } from "@/lib/ai-exam-set-api";
+import { selectSavedExamSet } from "@/lib/exam-set-selection";
+import type { AiExamSet } from "@/types/ai-exam-set";
 
 import Link from "@/components/ui/portal-link";
-import { FEATURES } from "@/lib/features";
 import {courseOfferingApi,type CourseOffering} from "@/lib/course-offering-api";
 import {currentCourseId,courseWorkspaceHref} from "@/lib/course-workspace";
 import {
@@ -20,7 +22,6 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
-  ClipboardList,
   Clock3,
   Edit3,
   Eye,
@@ -393,11 +394,6 @@ export function TeacherExamsPage() {
  ]}
 
  actions={<div className="flex shrink-0 flex-nowrap justify-end gap-2">
-              {FEATURES.aiQuestions ? <Link href="/teacher/question-bank/exam-set">
-                <Button permission="ai_questions.create" variant="secondary" title="AI soạn cả đề theo cấu trúc THPT từ tài liệu, rồi tạo bài kiểm tra hoặc in" className="!h-[42px] !rounded-lg whitespace-nowrap">
-                  <ClipboardList className="size-4" /> Tạo đề bằng AI
-                </Button>
-              </Link> : null}
               <Button permission="exams.create"
                 className="!h-[42px] !rounded-lg"
                 onClick={() => router.push(courseWorkspaceHref("/teacher/exams/new"))}
@@ -644,6 +640,20 @@ export function ExamWizardPage({
     useState(Boolean(examId));
   const [questionBankRevision, setQuestionBankRevision] = useState(0);
   const [pickerFolder, setPickerFolder] = useState<FolderSelection>("all");
+  const [savedSets, setSavedSets] = useState<AiExamSet[]>([]);
+  const [selectedSetId, setSelectedSetId] = useState("");
+  const [savedSetsError, setSavedSetsError] = useState("");
+  const [loadingSets, setLoadingSets] = useState(false);
+  useEffect(() => {
+    if (step !== 2) return;
+    let active = true;
+    setQuestionBankRevision((revision) => revision + 1);
+    setLoadingSets(true);
+    aiExamSetService.saved().then((rows) => { if (active) { setSavedSets(rows); setSavedSetsError(""); } })
+      .catch((cause) => { if (active) setSavedSetsError(cause instanceof Error ? cause.message : "Không tải được bộ đề đã lưu"); })
+      .finally(() => { if (active) setLoadingSets(false); });
+    return () => { active = false; };
+  }, [step]);
   const [selected, setSelected] = useState<ExamQuestion[]>([]);
   const [maximumPoints, setMaximumPoints] = useState(DEFAULT_MAX_POINTS);
   const [scoreDistributionMode, setScoreDistributionMode] =
@@ -900,6 +910,7 @@ export function ExamWizardPage({
     setInfo((current) => ({ ...current, [key]: value }));
   }
   function chooseSubject(value: string) {
+    setSelectedSetId("");
     const subject = subjects.find((item) => item.id === value);
     if (!subject) return;
     setProgressLessonId('');
@@ -1404,6 +1415,27 @@ export function ExamWizardPage({
                   <ListChecks className="size-4" />
                   Chọn từ ngân hàng
                 </Button>
+              </div>
+              <div className="mt-4 space-y-3 rounded-xl border border-brand-100 bg-brand-50/40 p-4">
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end">
+                  <div className="min-w-0 flex-1"><CustomSelect label="Bộ đề đã lưu" ariaLabel="Chọn bộ đề đã lưu" value={selectedSetId}
+                    options={savedSets.filter((set) => set.input.subjectId === info.subjectId).map((set) => ({ value: set.id, label: `${set.input.title} · ${set.items.length} câu` }))}
+                    placeholder={loadingSets ? "Đang tải bộ đề..." : "Chọn bộ đề thuộc môn học này"} disabled={loadingSets} onValueChange={setSelectedSetId} /></div>
+                  <Button variant="secondary" disabled={!selectedSetId || loadingQuestions || Boolean(questionBankError)} onClick={() => {
+                    try {
+                      const set = savedSets.find((item) => item.id === selectedSetId);
+                      if (!set) return;
+                      const items = selectSavedExamSet(set, info.subjectId, questions);
+                      const sum = roundPoints(items.reduce((value, item) => value + item.points, 0));
+                      if (sum > DEFAULT_MAX_POINTS) throw new Error(`Tổng điểm bộ đề vượt ${DEFAULT_MAX_POINTS}. Hãy điều chỉnh bộ đề trước khi sử dụng.`);
+                      setSelected(items.map((item) => ({ ...item, ...(questions.find((q) => q.id === item.questionId)?.type === "ESSAY" ? { answerMode: suggestedAnswerMode(info.subjectName) } : {}) })));
+                      setMaximumPoints(sum); setScoreDistributionMode("custom"); setSettings((current) => ({ ...current, durationMinutes: set.input.minutes }));
+                      setSavedSetsError("");
+                    } catch (cause) { setSavedSetsError(cause instanceof Error ? cause.message : "Không chọn được bộ đề"); }
+                  }}>Dùng bộ đề</Button>
+                </div>
+                <p className="text-xs text-slate-500">Dùng bộ đề sẽ thay danh sách câu hỏi hiện tại, giữ thứ tự, điểm từng câu và thời lượng gợi ý. Bạn vẫn có thể thêm hoặc bỏ câu hỏi sau đó.</p>
+                {savedSetsError ? <p role="alert" className="text-sm text-rose-700">{savedSetsError}</p> : null}
               </div>
               <div className="mt-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[180px_minmax(0,1fr)] lg:items-end">
                 <Input

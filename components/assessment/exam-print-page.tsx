@@ -48,6 +48,15 @@ export function ExamPrintPage({ examId }: { examId?: string }) {
       }
       const draft = loadPrintDraft();
       if (!draft) throw new Error("Không còn dữ liệu bộ đề để in. Hãy mở lại từ trang tạo bộ đề AI.");
+      if (active && draft.templateConfig) {
+        let validTemplate = false;
+        try { validTemplate = validExamPrintConfig(draft.templateConfig); } catch { /* Reject malformed browser storage. */ }
+        if (!validTemplate) throw new Error("Mẫu đề đã lưu không hợp lệ. Hãy mở lại bộ đề để in.");
+        setConfig(draft.templateConfig);
+        setShowSheet(draft.templateConfig.showAnswerSheet);
+        setShowKey(draft.templateConfig.showAnswerKey);
+        setShowFooter(Boolean(draft.templateConfig.footerText));
+      }
       const questions = await Promise.all(draft.items.map(async item => {
         const q = await questionBankService.getQuestionById(item.questionId);
         const imageUrl = q.imageEnabled ? (await questionBankService.getQuestionImage(q.id)).url : null;
