@@ -56,6 +56,10 @@ import {
 } from "@/types/assessment";
 import { TableScrollArea } from "@/components/ui/table-scroll-area";
 import { useConfirmation } from "@/components/ui/use-confirmation";
+import { aiExamSetService } from "@/lib/ai-exam-set-api";
+import { standaloneFolders, standaloneQuestions } from "@/lib/question-library";
+import { SavedExamSetsPanel } from "@/components/assessment/saved-exam-sets-panel";
+import type { AiExamSet } from "@/types/ai-exam-set";
 
 const difficultyTone: Record<Difficulty, string> = {
   EASY: "bg-emerald-50 text-emerald-700",
@@ -75,7 +79,10 @@ export function QuestionBankPage() {
   const { confirm, confirmDialog } = useConfirmation();
   const { can } = usePermissions();
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [folders, setFolders] = useState<QuestionFolder[]>([]);
+  const [allFolders, setFolders] = useState<QuestionFolder[]>([]);
+  const [savedSets, setSavedSets] = useState<AiExamSet[]>([]);
+  const [tab, setTab] = useState<"sets" | "questions">("questions");
+  const [initialSetId, setInitialSetId] = useState("");
   const [selectedFolder, setSelectedFolder] = useState<FolderSelection>("all");
   const [folderDialog, setFolderDialog] = useState<{ mode: "create"; parentId: string | null } | { mode: "rename"; folder: QuestionFolder } | null>(null);
   const [folderName, setFolderName] = useState("");
@@ -109,11 +116,12 @@ export function QuestionBankPage() {
     setLoading(true);
     setError("");
     try {
-      const loadedQuestions = await questionBankService.getQuestions({
+      const [loadedQuestions, sets] = await Promise.all([questionBankService.getQuestions({
         search: submittedSearch || undefined,
         difficulty: difficulty || undefined,
         type: type || undefined,
-      });
+      }), aiExamSetService.saved()]);
+      setSavedSets(sets);
       setQuestions(loadedQuestions);
       setSelectedIds((ids) =>
         ids.filter((id) =>
@@ -142,19 +150,30 @@ export function QuestionBankPage() {
   }, []);
 
   useEffect(() => {
-    const folderId = new URLSearchParams(window.location.search).get("folderId");
-    if (folderId) setSelectedFolder(folderId);
+    const params = new URLSearchParams(window.location.search);
+    const folderId = params.get("folderId");
+    if (folderId) { setSelectedFolder(folderId); setTab("questions"); }
+    if (params.get("tab") === "sets") setTab("sets");
+    if (params.get("setId")) { setInitialSetId(params.get("setId")!); setTab("sets"); }
   }, []);
+
+  useEffect(() => {
+    const set = savedSets.find((item) => item.folderId === selectedFolder);
+    if (set) { setInitialSetId(set.id); setTab("sets"); setSelectedFolder("all"); }
+  }, [savedSets, selectedFolder]);
+
+  const individualQuestions = standaloneQuestions(questions, savedSets);
+  const folders = standaloneFolders(allFolders, individualQuestions, savedSets);
 
   const folderIds = selectedFolder !== "all" && selectedFolder !== "unfiled"
     ? folderDescendantIds(folders, selectedFolder) : null;
-  const visibleQuestions = questions.filter((question) =>
+  const visibleQuestions = individualQuestions.filter((question) =>
     selectedFolder === "all" ? true
       : selectedFolder === "unfiled" ? !question.folderId
         : folderIds?.has(question.folderId ?? "") ?? false,
   );
-  const folderCounts: Record<string, number> = { all: questions.length, unfiled: 0 };
-  for (const question of questions) {
+  const folderCounts: Record<string, number> = { all: individualQuestions.length, unfiled: 0 };
+  for (const question of individualQuestions) {
     if (question.folderId) folderCounts[question.folderId] = (folderCounts[question.folderId] ?? 0) + 1;
     else folderCounts.unfiled += 1;
   }
@@ -406,7 +425,13 @@ export function QuestionBankPage() {
     <AssessmentShell>
       <PageHeading title="Ngân hàng câu hỏi" />
 
-      <div className="flex max-h-[calc(100dvh-86px)] min-h-0 w-full flex-col overflow-hidden">
+      <div role="tablist" aria-label="Loại nội dung ngân hàng" className="mb-4 inline-flex max-w-full gap-1 rounded-xl border border-slate-200 bg-white p-1">
+        <Button variant="plain" id="library-tab-sets" type="button" role="tab" aria-selected={tab === "sets"} aria-controls="library-panel-sets" tabIndex={tab === "sets" ? 0 : -1} onKeyDown={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { event.preventDefault(); const next = event.key === "Home" ? "sets" : "questions"; setTab(next); document.getElementById(`library-tab-${next}`)?.focus(); } }} onClick={() => { setTab("sets"); setSelectedIds([]); }} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${tab === "sets" ? "bg-brand-50 text-brand-700" : "text-slate-500 hover:bg-slate-50"}`}><ClipboardList className="size-4" />Bộ đề<span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">{savedSets.length}</span></Button>
+        <Button variant="plain" id="library-tab-questions" type="button" role="tab" aria-selected={tab === "questions"} aria-controls="library-panel-questions" tabIndex={tab === "questions" ? 0 : -1} onKeyDown={(event) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { event.preventDefault(); const next = event.key === "End" ? "questions" : "sets"; setTab(next); document.getElementById(`library-tab-${next}`)?.focus(); } }} onClick={() => setTab("questions")} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${tab === "questions" ? "bg-brand-50 text-brand-700" : "text-slate-500 hover:bg-slate-50"}`}><FileQuestion className="size-4" />Câu hỏi riêng lẻ</Button>
+      </div>
+      {tab === "sets" ? <div id="library-panel-sets" role="tabpanel" aria-labelledby="library-tab-sets"><SavedExamSetsPanel sets={savedSets} loading={loading} error={error} onReload={() => void load()} initialId={initialSetId} /></div> : null}
+      <div id="library-panel-questions" role="tabpanel" aria-labelledby="library-tab-questions" hidden={tab !== "questions"}>
+      <div className="flex max-h-[calc(100dvh-150px)] min-h-0 w-full flex-col overflow-hidden">
         <section className="shrink-0 rounded-lg border border-slate-200 bg-white p-2.5 shadow-card">
           <ResponsiveFilterToolbar
  search={<DebouncedSearchInput
@@ -470,12 +495,6 @@ export function QuestionBankPage() {
                   Thùng rác
                 </Button>
               </Link>
-              {FEATURES.aiQuestions ? <Link href="/teacher/question-bank/exam-set">
-                <Button permission="ai_questions.create" variant="secondary" title="Soạn cả một đề theo cấu trúc đề thi THPT, nhiều phần, có thể in" className="!h-[42px] !rounded-lg whitespace-nowrap">
-                  <ClipboardList className="size-4" />
-                  Tạo bộ đề AI
-                </Button>
-              </Link> : null}
               {FEATURES.aiQuestions ? <Link href={selectedFolder === "all" || selectedFolder === "unfiled" ? "/teacher/question-bank/generate" : `/teacher/question-bank/generate?folderId=${encodeURIComponent(selectedFolder)}`}>
                 <Button permission="ai_questions.create" variant="secondary" title="Sinh một loại câu hỏi từ tài liệu, mỗi lần một loại" className="!h-[42px] !rounded-lg whitespace-nowrap">
                   <Sparkles className="size-4" />
@@ -857,6 +876,7 @@ export function QuestionBankPage() {
         </div>
       </Modal>
       {confirmDialog}
+      </div>
     </AssessmentShell>
   );
 }

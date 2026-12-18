@@ -165,7 +165,7 @@ export function ExamPaper({ versions, meta, showKey, showSheet, preview = false 
         return (
           <div key={version.code}>
             <section className="break-after-page">
-              {hasHeader ? <header className={`grid ${meta.schoolName ? "grid-cols-[1fr_1.4fr]" : "grid-cols-1"} gap-4 border-b border-black pb-3 text-center`}>
+              {hasHeader ? <header className={`grid ${meta.schoolName ? "grid-cols-[1fr_1.4fr]" : "grid-cols-1"} gap-4 border-b border-black pb-3 text-center text-black`}>
                 {meta.schoolName ? <div>
                   <p className="font-bold uppercase">{meta.schoolName}</p>
                   <div className="mx-auto mt-2 w-24 border-t border-black" />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/ui/portal-link";
-import { CheckCircle2, ClipboardList, FileText, LoaderCircle, Printer, RefreshCw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronRight, ClipboardList, FileText, History, LoaderCircle, Plus, Printer, RefreshCw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { AssessmentShell, ErrorPanel, LoadingPanel, PageHeading } from "@/components/assessment/assessment-shell";
 import { QuestionFigurePreview } from "@/components/assessment/question-figure-preview";
 import { Button } from "@/components/ui/button";
@@ -139,8 +139,13 @@ export function AiExamSetPage() {
         loadedWorkspaceKey.current = workspaceKey;
         setJobs(savedSets);
         let lastId: string | null = null;
-        try { lastId = window.sessionStorage.getItem(`${workspaceKey}:selected`); } catch { /* Optional last selection. */ }
-        if (lastId && savedSets.some((item) => item.id === lastId)) {
+        const params = new URLSearchParams(window.location?.search ?? "");
+        const requestedId = params.get("setId");
+        try {
+          if (params.get("new") === "1") window.sessionStorage.setItem(`${workspaceKey}:selected`, "");
+          lastId = requestedId || window.sessionStorage.getItem(`${workspaceKey}:selected`);
+        } catch { /* Optional last selection. */ }
+        if (lastId && (requestedId || savedSets.some((item) => item.id === lastId))) {
           const next = await aiExamSetService.get(lastId);
           if (active) applySet(next, allowedSubjects);
           return;
@@ -366,18 +371,25 @@ export function AiExamSetPage() {
   const reviewPoints = orderedKeys.reduce((sum, key) => sum + sectionQuestions(key).length * (sectionOf(key)?.pointsEach ?? 0), 0);
   return (
     <AssessmentShell>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <PageHeading title="Tạo bộ đề bằng AI" description="Chọn tài liệu, xem lại câu hỏi, rồi dùng bộ đề để in hoặc giao bài kiểm tra." />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <ol aria-label="Các bước tạo bộ đề" className="flex flex-wrap gap-2 sm:gap-4">
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:px-4 xl:flex-row xl:items-center xl:justify-between">
+          <ol aria-label="Các bước tạo bộ đề" className="flex min-w-0 items-center gap-1 sm:gap-2">
             {["Thiết lập đề", "Xem và duyệt", "Sử dụng bộ đề"].map((label, index) => {
               const step = phase === "done" ? 2 : phase === "review" ? 1 : 0;
-              return <li key={label} aria-current={step === index ? "step" : undefined} className={`flex items-center gap-2 text-sm font-bold ${step === index ? "text-brand-700" : "text-slate-400"}`}><span className={`grid size-7 place-items-center rounded-full text-xs ${step === index ? "bg-brand-600 text-white" : step > index ? "bg-brand-50 text-brand-700" : "bg-slate-100"}`}>{step > index ? <CheckCircle2 className="size-4" /> : index + 1}</span>{label}</li>;
+              return <li key={label} aria-current={step === index ? "step" : undefined} className="flex min-w-0 items-center gap-1 sm:gap-2">
+                {index > 0 ? <ChevronRight aria-hidden="true" className="hidden size-3.5 shrink-0 text-slate-300 sm:block" /> : null}
+                <span className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-xs font-semibold sm:gap-2 sm:px-2 sm:text-sm ${step === index ? "bg-brand-50 text-brand-700" : step > index ? "text-slate-600" : "text-slate-400"}`}>
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs ${step === index ? "bg-brand-600 text-white" : step > index ? "bg-brand-50 text-brand-700" : "bg-slate-100"}`}>{step > index ? <CheckCircle2 className="size-3.5" /> : index + 1}</span>{label}
+                </span>
+              </li>;
             })}
           </ol>
-          {phase !== "setup" ? <Button variant="outline" size="sm" disabled={working || busyIds.size > 0} onClick={() => setNewSetOpen(true)}>Tạo bộ đề khác</Button> : null}
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 xl:border-0 xl:pt-0">
+            <Button variant="secondary" size="sm" disabled={working || busyIds.size > 0} onClick={() => setJobsOpen(true)}><History className="size-3.5" />Tiến trình bộ đề <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] tabular-nums">{jobs.length}</span></Button>
+            {phase !== "setup" ? <Button variant="outline" size="sm" disabled={working || busyIds.size > 0} onClick={() => setNewSetOpen(true)}><Plus className="size-3.5" />Tạo bộ đề khác</Button> : null}
+          </div>
         </div>
-        <div className="flex justify-end"><Button variant="secondary" size="sm" disabled={working || busyIds.size > 0} onClick={() => setJobsOpen(true)}>Tiến trình bộ đề ({jobs.length})</Button></div>
         <AiExamSetJobsDialog open={jobsOpen} jobs={jobs} selectedId={record?.id} busy={working || busyIds.size > 0} error={historyError} onClose={() => setJobsOpen(false)} onOpen={openSet} onCreate={newSet} />
         <AiExamSetTemplateDialog open={templateOpen} fallbackMinutes={minutes} onClose={() => setTemplateOpen(false)} onSelect={(selected) => {
           const structure = examSetTemplateStructure(selected, minutes);
@@ -490,12 +502,30 @@ export function AiExamSetPage() {
         ) : null}
 
         {phase === "review" || phase === "done" ? (
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-              <div><p className="text-sm text-slate-700"><b>{reviewCount}</b> câu · <b>{formatPoints(reviewPoints)}</b> điểm. {phase === "done" ? "Bộ đề đã lưu. Bạn có thể xem lại câu hỏi và sử dụng bộ đề." : "Xem lại câu hỏi, rồi duyệt cả bộ vào ngân hàng."}</p>{reviewCount < totalQuestions ? <p className="mt-1 text-xs text-amber-700">Bộ đề còn {reviewCount}/{totalQuestions} câu sau khi bỏ câu hỏi. Tổng điểm được cập nhật theo các câu còn lại.</p> : null}</div>
+          <section className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${phase === "done" ? "bg-emerald-50 text-emerald-600" : "bg-brand-50 text-brand-600"}`}>{phase === "done" ? <CheckCircle2 className="size-5" /> : <ClipboardList className="size-5" />}</span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-base font-bold text-slate-900">{title || "Bộ đề AI"}</h2><span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${phase === "done" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{phase === "done" ? "Đã lưu" : "Chờ duyệt"}</span></div>
+                    <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-slate-500">{subjectName ? <span>{subjectName} ·</span> : null}<span><b className="font-semibold text-slate-700">{reviewCount}</b> câu</span><span>· {formatPoints(reviewPoints)} điểm</span><span>· {minutes} phút</span></p>
+                  </div>
+                </div>
               {phase === "review" ? <Button permission="ai_questions.approve" disabled={working || busyIds.size > 0 || !reviewCount} onClick={() => void approveAll()}>
                 {working ? <LoaderCircle className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Duyệt cả bộ vào ngân hàng
               </Button> : null}
+                {phase === "done" && done ? <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button permission="exams.create" size="sm" onClick={createExam}><ClipboardList className="size-3.5" />Tạo bài kiểm tra</Button>
+                  <Button variant="outline" size="sm" onClick={printSet}><Printer className="size-3.5" />In đề / xuất PDF</Button>
+                </div> : null}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <p className="min-w-0 break-words">{phase === "done" && done ? <>Đã lưu {done.draft.items.length} câu vào thư mục <span className="font-medium text-slate-700">“{done.folderName}”</span>.</> : "Xem lại câu hỏi trước khi duyệt cả bộ vào ngân hàng."}</p>
+                {phase === "done" ? <Link href={`/teacher/question-bank?tab=sets${record ? `&setId=${encodeURIComponent(record.id)}` : ""}`} className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline"><FileText className="size-3.5" />Xem trong ngân hàng câu hỏi<ChevronRight className="size-3" /></Link> : null}
+              </div>
+              {reviewCount < totalQuestions ? <p className="mt-2 text-xs text-amber-700">Bộ đề còn {reviewCount}/{totalQuestions} câu sau khi bỏ câu hỏi. Tổng điểm được cập nhật theo các câu còn lại.</p> : null}
+              {phase === "done" && done?.figureFailures ? <p className="mt-2 text-xs text-amber-700">{done.figureFailures} câu có hình chưa gắn được ảnh — mở câu đó trong ngân hàng để chèn ảnh.</p> : null}
             </div>
             {orderedKeys.map((key) => {
               const section = sectionOf(key);
@@ -503,7 +533,7 @@ export function AiExamSetPage() {
               const list = sectionQuestions(key);
               return (
                 <div key={key} className="space-y-3">
-                  <h2 className="text-base font-extrabold text-slate-900">{section.title} <span className="text-sm font-semibold text-slate-500">· {list.length}/{section.count} câu · {formatPoints(section.pointsEach)} điểm/câu</span></h2>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-sm font-bold text-slate-800">{section.title}</h3><span className="text-xs text-slate-500">{list.length}/{section.count} câu · {formatPoints(section.pointsEach)} điểm/câu</span></div>
                   {list.map((q) => <QuestionCard key={q.id} q={q} section={section} readOnly={phase === "done"} busy={busyIds.has(q.id) || working} onRemove={() => void removeQuestion(q)} onRegenerate={() => void regenerate(q)} />)}
                   {!list.length ? <p className="text-sm text-slate-500">Phần này không còn câu hỏi nào.</p> : null}
                 </div>
@@ -512,17 +542,6 @@ export function AiExamSetPage() {
           </section>
         ) : null}
 
-        {phase === "done" && done ? (
-          <section className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5">
-            <p className="flex items-center gap-2 text-lg font-extrabold text-emerald-800"><CheckCircle2 className="size-5" /> Đã lưu {done.draft.items.length} câu vào thư mục &ldquo;{done.folderName}&rdquo;</p>
-            {done.figureFailures ? <p className="text-sm text-amber-800">{done.figureFailures} câu có hình chưa gắn được ảnh — mở câu đó trong ngân hàng để chèn ảnh.</p> : null}
-            <div className="flex flex-wrap gap-3">
-              <Button permission="exams.create" onClick={createExam}><ClipboardList className="size-4" /> Tạo bài kiểm tra cho học sinh làm online</Button>
-              <Button variant="outline" onClick={printSet}><Printer className="size-4" /> In đề / xuất PDF</Button>
-              <Link href="/teacher/question-bank"><Button variant="ghost"><FileText className="size-4" /> Xem trong ngân hàng câu hỏi</Button></Link>
-            </div>
-          </section>
-        ) : null}
       </div>
     </AssessmentShell>
   );
