@@ -109,7 +109,7 @@ export function StudentQuizPage() {
     try {
       const result = await studyCoachService.submitQuizAnswer(active.attemptId, request.questionId, request.selectedOptionIndexes, request.clientEventId, request.textAnswer);
       const nextAnswer: StudyCoachQuizAnswer = result;
-      setState({ ...active, answeredCount: result.progress.answeredCount, unansweredCount: result.progress.totalQuestions - result.progress.answeredCount, questions: active.questions.map((question) => question.questionId === result.questionId ? { ...question, answerState: request.clear ? "UNANSWERED" : "ANSWERED" } : question), answers: [...active.answers.filter((item) => item.questionId !== result.questionId), ...(request.clear ? [] : [nextAnswer])] });
+      setState({ ...active, answeredCount: result.progress.answeredCount, unansweredCount: result.progress.totalQuestions - result.progress.answeredCount, questions: active.questions.map((question): StudyCoachQuizQuestion => question.questionId === result.questionId ? { ...question, answerState: request.clear ? "UNANSWERED" : "ANSWERED" } : question), answers: [...active.answers.filter((item) => item.questionId !== result.questionId), ...(request.clear ? [] : [nextAnswer])] });
       setDraftSelections((drafts) => { const next = { ...drafts }; delete next[result.questionId]; return next; });
       setDraftTextAnswers((drafts) => { const next = { ...drafts }; delete next[result.questionId]; return next; });
       if (!request.clear && questionIndex < active.questions.length - 1) {

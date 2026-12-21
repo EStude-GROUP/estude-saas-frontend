@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, Layers, Network, RotateCc
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "@/lib/portal-navigation";
 import { StudentShell } from "@/components/student/student-shell";
+import { DocumentQaButton, DocumentQaWorkspace } from "@/components/student/document-qa-workspace";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/form-control";
 import { ConceptDetail } from "@/components/student/study-coach-concept-detail";
@@ -62,10 +63,10 @@ export function StudyCoachKnowledgeMapPage() {
   }, [materialId]);
   const invalidate = useCallback(() => { request.current++; }, []);
   useEffect(() => { void load(); return invalidate; }, [load, invalidate]);
-  return <StudentShell><div className="min-w-0">
-    <header><Button variant="ghost" onClick={() => router.push(`/student/study-coach/materials/${encodeURIComponent(materialId)}`)}><ArrowLeft className="size-4" /> Quay lại tài liệu</Button><h1 className="mt-3 text-2xl font-black text-slate-950">Hệ thống hóa kiến thức</h1><p className="mt-1 break-words text-sm text-slate-500 [overflow-wrap:anywhere]">{map?.materialTitle ?? "Khám phá nội dung và kết nối kiến thức trong tài liệu"}</p></header>
+  return <StudentShell><DocumentQaWorkspace key={materialId} source={map ? { kind: "own", id: map.materialId, name: map.materialTitle } : null}><div className="min-w-0">
+    <header><Button variant="ghost" onClick={() => router.push(`/student/study-coach/materials/${encodeURIComponent(materialId)}`)}><ArrowLeft className="size-4" /> Quay lại tài liệu</Button><h1 className="mt-3 text-2xl font-black text-slate-950">Hệ thống hóa kiến thức</h1><p className="mt-1 break-words text-sm text-slate-500 [overflow-wrap:anywhere]">{map?.materialTitle ?? "Khám phá nội dung và kết nối kiến thức trong tài liệu"}</p>{map ? <div className="mt-3"><DocumentQaButton /></div> : null}</header>
     {loading ? <MapSkeleton /> : disabled ? <State title="Chưa mở được bản đồ kiến thức" message="Bạn hãy quay lại sau để xem bản đồ." /> : error ? <State title="Chưa tải được bản đồ kiến thức" message={error} onRetry={() => void load()} /> : unavailable ? <State title={materialLifecycleLabels[unavailable.lifecycle]} message={publicFailureMessage(unavailable.failureCode) ?? "Bản đồ chưa sẵn sàng. Bạn hãy quay lại tài liệu để xem nội dung đã chuẩn bị xong chưa."} /> : map && capabilities ? <KnowledgeExplorer key={map.mapId} map={map} capabilities={capabilities} progress={progress} insight={insight} progressError={progressError} onRetry={() => void load()} onNavigate={(href) => router.push(href)} /> : null}
-  </div></StudentShell>;
+  </div></DocumentQaWorkspace></StudentShell>;
 }
 
 function KnowledgeExplorer({ map, capabilities, progress, insight, progressError, onRetry, onNavigate }: {
@@ -116,14 +117,14 @@ function KnowledgeExplorer({ map, capabilities, progress, insight, progressError
       <Button variant={mode === "outline" ? "primary" : "ghost"} aria-pressed={mode === "outline"} onClick={() => setMode("outline")}><Layers className="size-4" /> Tổng quan kiến thức</Button>
       <Button variant={mode === "graph" ? "primary" : "ghost"} aria-pressed={mode === "graph"} onClick={() => setMode("graph")}><Network className="size-4" /> Bản đồ kiến thức</Button>
     </nav><div className="flex flex-wrap items-center gap-3"><Button variant="ghost" size="sm" aria-pressed={showPanel} onClick={() => setShowPanel((value) => !value)}>{showPanel ? "Ẩn phần chi tiết" : "Hiện phần chi tiết"}</Button><label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-600"><Checkbox checked={showMastery} onChange={(event) => setShowMastery(event.target.checked)} /> Hiển thị trạng thái học tập</label></div></div>
-    <section className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(0,1fr)_180px_220px]" aria-label="Tìm kiếm và lọc kiến thức">
+    <section className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 [@container(min-width:720px)]:grid-cols-[minmax(0,1fr)_180px_220px]" aria-label="Tìm kiếm và lọc kiến thức">
       <Input label="Tìm kiến thức" type="search" placeholder="Tên chủ đề, nội dung kiến thức hoặc mô tả" value={filters.query} onChange={(event) => setFilters((old) => ({ ...old, query: event.target.value }))} />
       <Select label="Vai trò kiến thức" value={filters.importance} onChange={(event) => setFilters((old) => ({ ...old, importance: event.target.value as KnowledgeFilter["importance"] }))}><option value="ALL">Tất cả kiến thức</option><option value="CORE">Kiến thức trọng tâm</option><option value="SUPPORTING">Kiến thức bổ trợ</option></Select>
       <Select label="Mức độ hiểu bài" value={filters.state} onChange={(event) => setFilters((old) => ({ ...old, state: event.target.value as KnowledgeFilter["state"] }))}><option value="ALL">Tất cả mức đánh giá</option>{masteryStates.map((state) => <option key={state} value={state}>{progressLabels[state]}</option>)}<option value="UNAVAILABLE">Chưa tải được kết quả</option></Select>
     </section>
     {activeFilters ? <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500"><span>{matches.size}/{index.concepts.size} nội dung kiến thức phù hợp</span><Button variant="ghost" size="sm" onClick={() => setFilters({ query: "", importance: "ALL", state: "ALL" })}>Xóa bộ lọc</Button></div> : null}
     {filters.query.trim() && matches.size > 0 ? <section className="mt-3 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3" aria-label="Kết quả tìm kiếm"><ul className="space-y-1">{[...matches].map((id) => { const entry = index.concepts.get(id)!; return <li key={id}><Button variant="plain" className="min-h-11 w-full rounded-lg p-2 text-left text-sm hover:bg-blue-50" onClick={() => selectConcept(id)}><Search className="mr-2 inline size-3 text-brand-600" /><SearchMark text={entry.concept.title} query={filters.query} /><span className="ml-2 text-xs text-slate-400">{entry.topic.title}</span></Button></li>; })}</ul></section> : null}
-    <div className={`mt-4 grid min-w-0 items-start gap-4 ${showPanel ? "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
+    <div className={`mt-4 grid min-w-0 items-start gap-4 ${showPanel ? "[@container(min-width:960px)]:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
       <section className="min-w-0" aria-label="Khám phá kiến thức">
         {!index.topics.length ? <State title="Tài liệu chưa có cấu trúc kiến thức để hiển thị." message="Quay lại tài liệu để kiểm tra nội dung và trạng thái xử lý." /> : !index.concepts.size ? <State title="Chưa có nội dung kiến thức trong tài liệu" message="Các chủ đề vẫn được thể hiện trong bản đồ tổng quan." /> : activeFilters && !matches.size ? <State title="Không tìm thấy kiến thức phù hợp" message="Thử từ khóa khác hoặc xóa bộ lọc." /> : null}
         {mode === "outline" && index.topics.length > 0 && (!activeFilters || matches.size > 0) ? <>

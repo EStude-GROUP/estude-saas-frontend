@@ -284,3 +284,32 @@ Kết quả kiểm tra của lượt viết lại:
   Không có ảnh mới; không dùng ảnh cũ để minh họa như bản đã kiểm chứng.
 - Không chạy Go suite vì không sửa backend; không migration, gọi Gemini, commit,
   push hoặc deploy production trong lượt này.
+
+## Khung Hỏi AI theo tài liệu (21/12/2026)
+
+- `DocumentQaWorkspace` dùng chung cho chi tiết tài liệu, bản đồ kiến thức,
+  thẻ ghi nhớ và tài liệu trong môn học. Nút **Hỏi AI** mở chat thay cho khối
+  hỏi đáp nằm sâu trong trang. Chưa mở chat thì chưa tải lịch sử.
+- Desktop từ 1024px: chat ở cột bên phải, lịch sử cuộn riêng, ô nhập ở cuối.
+  Khi thu gọn, nút nổi mở lại câu hỏi đang soạn. Dưới 1024px: dùng dialog
+  toàn màn hình, giữ focus trong chat, khóa cuộn nền và hỗ trợ Escape/đóng.
+  Chiều cao theo visual viewport để ô nhập thích ứng khi bàn phím hiện.
+- Header luôn ghi **Nguồn đang hỏi** và tên tài liệu. Đổi tài liệu tạo panel
+  mới, không mang bản nháp từ nguồn khác sang. Trích dẫn có thể thu/mở;
+  bấm số nguồn sẽ mở đoạn trích ngay trong chat.
+- Nút hỏi tại nội dung kiến thức/thẻ ghi nhớ chỉ điền bản nháp có thể sửa,
+  không tự gửi. Bản đồ chuyển cột theo chiều rộng còn lại khi chat mở.
+- Đóng chat hủy request phía trình duyệt và vòng chờ tự thử lại; không cam kết
+  hủy xử lý đã bắt đầu trên server. Mở lại sẽ tải lịch sử để đối chiếu. Thử lại
+  cùng câu hỏi sau lỗi giữ clientRequestId để dùng kết quả đã lưu nếu có.
+  Gửi câu hỏi bị khóa khi lịch sử chưa tải thành công, có nút tải lại.
+- Không đổi endpoint, giới hạn hỏi hay logic truy xuất tài liệu phía backend.
+  Có sửa một chú thích kiểu trả về trong quiz để kiểm tra TypeScript toàn app
+  qua được; không đổi hành vi trả lời/chấm bài.
+
+Kiểm chứng: 771/771 test frontend PASS; TypeScript, ESLint các file source thay
+đổi và Next production build PASS. Chrome chạy component thật với API fixture
+riêng: mở/đóng, giữ bản nháp, gửi, nguồn own/course, mở trích dẫn, Escape,
+cuộn desktop và đổi viewport 390/768/1024/1440px không tràn ngang. Đây là kiểm
+tra trình duyệt với dữ liệu mẫu; chưa kiểm thử bàn phím trên điện thoại thật,
+chưa gọi lại Gemini hoặc kiểm tra production. Chưa commit/push/deploy.

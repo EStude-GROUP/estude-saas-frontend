@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "@/lib/portal-navigation";
+import { DocumentQaButton, DocumentQaWorkspace } from "@/components/student/document-qa-workspace";
 import { StudentShell } from "@/components/student/student-shell";
 import { Button } from "@/components/ui/button";
 import { studyCoachService } from "@/lib/study-coach-api";
@@ -211,6 +212,7 @@ export function StudentFlashcardsPage() {
 
   return (
     <StudentShell>
+      <DocumentQaWorkspace key={documentId ?? current?.document.id ?? "no-document"} source={current ? { kind: "own", id: current.document.id, name: current.document.name } : null}>
       <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Button variant="plain"
@@ -364,10 +366,12 @@ export function StudentFlashcardsPage() {
                 ) : null}
               </div>
             )}
+            <div className="mt-6"><DocumentQaButton draft={{ label: current.concept.title || "Thẻ ghi nhớ", text: `Hãy giải thích câu hỏi “${current.front}” dựa trên tài liệu và cho ví dụ nếu có.` }}>Hỏi về nội dung này</DocumentQaButton></div>
           </article>
 
         </>
       )}
+      </DocumentQaWorkspace>
     </StudentShell>
   );
 }

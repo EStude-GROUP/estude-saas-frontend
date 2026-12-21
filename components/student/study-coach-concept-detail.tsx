@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight, BookOpen, Layers, MessageCircleQuestion, Star, Target, X } from "lucide-react";
+import { ArrowRight, BookOpen, Layers, Star, Target, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DocumentQaPanel } from "@/components/student/document-qa-panel";
+import { DocumentQaButton } from "@/components/student/document-qa-workspace";
 import { directedRelation, relatedKnowledge, type ConceptEntry, type KnowledgeIndex } from "@/lib/study-coach-knowledge";
 import { conceptImportanceLabels, relationLabels } from "@/lib/study-coach-view";
 import { conceptAdvice, nextLearningActions, progressLabels } from "@/lib/study-coach-progress";
@@ -13,7 +12,6 @@ export function ConceptDetail({ entry, index, mastery, materialId, capabilities,
   entry: ConceptEntry; index: KnowledgeIndex; mastery: ConceptMasteryView | undefined; materialId: string;
   capabilities: StudyCoachCapabilities; insight: LearningInsight | null; onSelect: (id: string) => void; onTopic: (id: string) => void; onClose: () => void; onNavigate: (href: string) => void;
 }) {
-  const [asking, setAsking] = useState(false);
   const { concept, topic } = entry;
   const recommendation = nextLearningActions([{ id: materialId, title: concept.title, readyForStudy: true }], null, insight ? { ...insight, nextActions: insight.nextActions.filter((action) => action.conceptId === concept.id) } : null, capabilities, null).find((action) => action.source === "recommendation");
   const related = relatedKnowledge(index, concept.id);
@@ -45,9 +43,8 @@ export function ConceptDetail({ entry, index, mastery, materialId, capabilities,
       <div className="mt-3 flex flex-wrap gap-2">{capabilities.quiz.enabled ? <Button onClick={() => onNavigate(`${path}/quiz`)} className="h-auto min-h-11 py-2"><BookOpen className="size-4" /> Luyện tập tài liệu</Button> : null}
         {capabilities.flashcards.enabled ? <Button variant="outline" onClick={() => onNavigate(`${path}/flashcards`)} className="h-auto min-h-11 py-2"><Layers className="size-4" /> Ôn thẻ tài liệu</Button> : null}
         {capabilities.mastery.enabled ? <Button variant="ghost" onClick={() => onNavigate(`${path}/mastery`)}><Target className="size-4" /> Xem tiến độ</Button> : null}
-        <Button variant="outline" onClick={() => setAsking((value) => !value)} aria-expanded={asking} className="h-auto min-h-11 py-2"><MessageCircleQuestion className="size-4" /> Hỏi AI về nội dung kiến thức</Button>
+        <DocumentQaButton draft={{ label: concept.title, text: `Hãy giải thích nội dung kiến thức “${concept.title}” trong chủ đề “${topic.title}” dựa trên tài liệu và cho ví dụ nếu có.` }}>Hỏi AI về nội dung kiến thức</DocumentQaButton>
       </div>
-      {asking ? <div className="mt-3"><DocumentQaPanel kind="own" documentId={materialId} initialQuestion={`Hãy giải thích nội dung kiến thức “${concept.title}” trong chủ đề “${topic.title}” dựa trên tài liệu và cho ví dụ nếu có.`} /></div> : null}
     </section>
   </aside>;
 }

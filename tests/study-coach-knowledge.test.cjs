@@ -80,7 +80,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 async function mount(t, options = {}) {
   const originalWindow = global.window; const originalDocument = global.document;
-  global.window = { matchMedia: () => ({ matches: false }) };
+  global.window = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
   global.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
   const calls = { map: 0, progress: 0, history: 0, ask: 0, insights: 0, routes: [] };
   studyCoachService.getCapabilities = options.getCapabilities ?? (async () => caps(options.capabilities));

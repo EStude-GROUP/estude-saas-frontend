@@ -9,7 +9,7 @@ import { academicDataService } from '@/lib/assessment-api';
 import type { ClassTopic, LessonResource, StudentCourseTopic, StudentCourseMaterial } from '@/types/assessment';
 import type { StudentCourseProgress, ProgressStatus } from '@/types/progress';
 import { StudentAssignmentList } from '@/components/assignments/student-assignment';
-import { DocumentQaPanel } from '@/components/student/document-qa-panel';
+import { DocumentQaButton, DocumentQaWorkspace } from '@/components/student/document-qa-workspace';
 import { BookOpen, FileAudio, FileImage, FileText, Film, Link2 } from 'lucide-react';
 
 const statusText: Record<ProgressStatus, string> = {
@@ -34,7 +34,6 @@ export function LearningContentView({ topics, teacherPreview = false, progress, 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [assignmentLessonId, setAssignmentLessonId] = useState('');
-  const [askingResourceId, setAskingResourceId] = useState('');
   const [activeMedia, setActiveMedia] = useState<{ id: string; url: string; kind: 'IMAGE' | 'VIDEO' | 'AUDIO' } | null>(null);
   async function open(resource?: LessonResource, material?: StudentCourseMaterial) {
     const id = resource?.id ?? material?.id ?? '';
@@ -59,7 +58,7 @@ export function LearningContentView({ topics, teacherPreview = false, progress, 
     finally { setBusy(''); }
   }
   const visible = topics.filter((topic) => teacherPreview || !topic.status || topic.status === 'PUBLISHED');
-  return <div className="space-y-3">
+  return <DocumentQaWorkspace><div className="space-y-3">
     {error ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
     {!visible.length ? <p className="p-6 text-center text-sm text-slate-500">Giáo viên chưa chia sẻ bài học hoặc tài liệu cho môn này.</p> : null}
     {visible.map((topic, index) => {
@@ -91,8 +90,7 @@ export function LearningContentView({ topics, teacherPreview = false, progress, 
                         {activity?.status === 'COMPLETED' ? ' · Đã mở' : ''}</p>
                       {resource.description ? <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">{resource.description}</p> : null}</div>
                     </div><div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-center"><Button variant="outline" size="sm" disabled={busy === resource.id || resource.material?.status === 'PENDING'} onClick={() => void open(resource)}>{resourceAction(resource.type)}</Button>
-                      {canAsk(resource, teacherPreview) ? <Button variant="outline" size="sm" aria-expanded={askingResourceId === resource.id} onClick={() => setAskingResourceId(askingResourceId === resource.id ? '' : resource.id)}>Hỏi đáp</Button> : null}</div></div>
-                    {canAsk(resource, teacherPreview) && askingResourceId === resource.id ? <div className="mt-3"><DocumentQaPanel kind="course" documentId={resource.material!.id} /></div> : null}
+                      {canAsk(resource, teacherPreview) ? <DocumentQaButton source={{ kind: 'course', id: resource.material!.id, name: resource.material!.originalName }}>Hỏi AI</DocumentQaButton> : null}</div></div>
                     {activeMedia?.id === resource.id && activeMedia.kind === 'VIDEO' ? <video className="mt-3 max-h-[70vh] w-full rounded-lg" controls preload="metadata" src={activeMedia.url}>Trình duyệt không hỗ trợ video.</video> : null}
                     {activeMedia?.id === resource.id && activeMedia.kind === 'AUDIO' ? <audio className="mt-3 w-full" controls preload="metadata" src={activeMedia.url}>Trình duyệt không hỗ trợ audio.</audio> : null}
                     {activeMedia?.id === resource.id && activeMedia.kind === 'IMAGE' ? <img className="mt-3 max-h-[70vh] max-w-full rounded-lg object-contain" src={activeMedia.url} alt={resource.title} /> : null}
@@ -113,5 +111,5 @@ export function LearningContentView({ topics, teacherPreview = false, progress, 
           : topic.materials.map((material) => <div key={material.id} className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between"><span className="break-words text-sm font-semibold">{material.originalName}</span><Button variant="outline" size="sm" disabled={busy === material.id} onClick={() => void open(undefined, material)}>Xem tài liệu</Button></div>)}</div>
       </details>;
     })}
-  </div>;
+  </div></DocumentQaWorkspace>;
 }

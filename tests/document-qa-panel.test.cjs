@@ -122,7 +122,7 @@ test('when the server says the limit is reached, the message is shown and the al
   assert.equal(field(r).props.disabled, true, 'the box closes once the allowance is known to be spent');
 });
 
-test('a failed question keeps the text and the next try gets a fresh request id', async (t) => {
+test('a failed question keeps the text and reuses its request id on retry', async (t) => {
   const calls = stub(history([], 0), (n) => { if (n === 1) throw new ApiError('Kết quả AI không đạt kiểm tra', 503); return { message: answered, limits: limits(1) }; });
   const r = await mount(t);
   await write(r, 'Đạo hàm của x là gì?');
@@ -131,7 +131,7 @@ test('a failed question keeps the text and the next try gets a fresh request id'
   assert.equal(field(r).props.value, 'Đạo hàm của x là gì?', 'the question is kept so it can be sent again');
   await submit(r);
   assert.equal(calls.ask.length, 2);
-  assert.notEqual(calls.ask[0].requestId, calls.ask[1].requestId);
+  assert.equal(calls.ask[0].requestId, calls.ask[1].requestId);
   assert.match(text(r), /Giải tích\.pdf · trang 7/);
 });
 
@@ -219,4 +219,45 @@ test('a concept draft is editable, length limited, and never auto-submitted', as
   assert.equal(calls.ask.length, 0);
   await write(r, 'Câu hỏi học sinh sửa lại');
   assert.equal(field(r).props.value, 'Câu hỏi học sinh sửa lại');
+});
+
+test('a lost response can be retried without spending a second request id; editing starts a new one', async (t) => {
+  const calls = stub(history([], 0), () => { throw new TypeError('Failed to fetch'); });
+  const r = await mount(t);
+  await write(r, 'Câu hỏi đầu tiên'); await submit(r); await submit(r);
+  assert.equal(calls.ask[0].requestId, calls.ask[1].requestId);
+  await write(r, 'Câu hỏi đã được chỉnh sửa'); await submit(r);
+  assert.notEqual(calls.ask[1].requestId, calls.ask[2].requestId);
+});
+
+test('minimizing cancels queued retries and keeps the editable question for reopening', async (t) => {
+  const calls = stub(history([], 0), () => { throw new ApiError('busy', 429, [], QA_QUEUE_CODE, 3); });
+  let finishWaiting;
+  const props = { kind: 'course', documentId: 'doc-1', sleep: () => new Promise((resolve) => { finishWaiting = resolve; }) };
+  const r = await mount(t, props);
+  await write(r, 'Giải thích thêm giúp mình'); await submit(r);
+  assert.equal(calls.ask.length, 1);
+  await act(async () => r.update(React.createElement(DocumentQaPanel, { ...props, active: false })));
+  await act(async () => { finishWaiting(); });
+  assert.equal(calls.ask.length, 1, 'closing must not leave automatic requests running');
+  assert.equal(field(r).props.value, 'Giải thích thêm giúp mình');
+  await act(async () => r.update(React.createElement(DocumentQaPanel, { ...props, active: true })));
+  assert.equal(calls.history, 2, 'reopening reconciles history with the server');
+  assert.equal(calls.ask.length, 1, 'reopening alone never resubmits');
+});
+
+test('history must load successfully before a follow-up can be sent', async (t) => {
+  const calls = stub(history([], 0), () => ({ message: answered, limits: limits(1) }));
+  let rejectHistory;
+  documentQaService.history = () => new Promise((_, reject) => { rejectHistory = reject; });
+  const r = await mount(t, { initialQuestion: 'Giải thích thêm giúp mình' });
+  assert.equal(field(r).props.disabled, true);
+  await submit(r); assert.equal(calls.ask.length, 0);
+  await act(async () => { rejectHistory(new TypeError('offline')); });
+  assert.equal(field(r).props.disabled, true);
+  await submit(r); assert.equal(calls.ask.length, 0);
+  documentQaService.history = async () => history([], 0);
+  await act(async () => button(r, 'Tải lại lịch sử').props.onClick());
+  assert.equal(field(r).props.disabled, false);
+  await submit(r); assert.equal(calls.ask.length, 1);
 });
