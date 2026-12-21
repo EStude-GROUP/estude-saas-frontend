@@ -261,3 +261,72 @@ test('history must load successfully before a follow-up can be sent', async (t) 
   assert.equal(field(r).props.disabled, false);
   await submit(r); assert.equal(calls.ask.length, 1);
 });
+
+test('sending immediately places the question and waiting status in chat, then replaces them with one saved answer', async (t) => {
+  let answer;
+  const waiting = new Promise((resolve) => { answer = resolve; });
+  const calls = stub(history([], 0), () => waiting);
+  const r = await mount(t, { docked: true });
+  await write(r, '   Đạo hàm của x là gì?   '); await submit(r);
+  const chat = () => r.root.findByProps({ 'aria-label': 'Lịch sử hỏi đáp' });
+  assert.equal(field(r).props.value, '', 'the composer clears before the response arrives');
+  assert.equal(field(r).props.disabled, true);
+  assert.match(textOf(chat()), /Đạo hàm của x là gì\?/);
+  assert.match(textOf(chat()), /Đang tìm câu trả lời trong tài liệu/);
+  assert.doesNotMatch(textOf(chat()), /Đạo hàm của x bằng 1|Chưa có câu hỏi nào/);
+  assert.equal(calls.ask.length, 1);
+  await act(async () => { answer({ message: answered, limits: limits(1) }); });
+  assert.equal(chat().findAllByType('p').filter((p) => textOf(p) === answered.question).length, 1);
+  assert.match(textOf(chat()), /Đạo hàm của x bằng 1/);
+  assert.doesNotMatch(textOf(chat()), /Đang tìm câu trả lời/);
+  assert.equal(field(r).props.disabled, false);
+});
+
+test('a failed optimistic send restores the question and selected context for editing and retry', async (t) => {
+  let fail;
+  const waiting = new Promise((_, reject) => { fail = reject; });
+  const calls = stub(history([], 0), (n) => n === 1 ? waiting : { message: answered, limits: limits(1) });
+  const r = await mount(t, { draft: { text: answered.question, label: 'Đạo hàm', version: 1 } });
+  await submit(r);
+  assert.equal(field(r).props.value, '');
+  await act(async () => { fail(new TypeError('offline')); });
+  assert.equal(field(r).props.value, answered.question);
+  assert.match(text(r), /Đang hỏi: Đạo hàm/);
+  assert.match(text(r), /kiểm tra mạng/);
+  assert.equal(r.root.findAllByProps({ 'aria-label': 'Câu hỏi đang gửi' }).length, 0);
+  await submit(r);
+  assert.equal(calls.ask.length, 2);
+  assert.equal(calls.ask[0].requestId, calls.ask[1].requestId);
+  assert.match(text(r), /Đạo hàm của x bằng 1/);
+});
+
+test('queue retries keep a single visible question and show the queue notice in its reply', async (t) => {
+  let retry;
+  const calls = stub(history([], 0), (n) => {
+    if (n === 1) throw new ApiError('busy', 429, [], QA_QUEUE_CODE, 3);
+    return { message: answered, limits: limits(1) };
+  });
+  const r = await mount(t, { sleep: () => new Promise((resolve) => { retry = resolve; }) });
+  await write(r, answered.question); await submit(r);
+  const pending = r.root.findByProps({ 'aria-label': 'Câu hỏi đang gửi' });
+  assert.match(textOf(pending), /Study Coach đang bận/);
+  assert.equal(pending.findAllByType('p').filter((p) => textOf(p) === answered.question).length, 1);
+  await act(async () => { retry(); });
+  assert.equal(calls.ask.length, 2);
+  const chat = r.root.findByProps({ 'aria-label': 'Lịch sử hỏi đáp' });
+  assert.equal(chat.findAllByType('p').filter((p) => textOf(p) === answered.question).length, 1);
+});
+
+test('closing during a send restores the question and ignores a late response', async (t) => {
+  let answer;
+  stub(history([], 0), () => new Promise((resolve) => { answer = resolve; }));
+  const props = { kind: 'course', documentId: 'doc-1' };
+  const r = await mount(t, props);
+  await write(r, answered.question); await submit(r);
+  assert.equal(field(r).props.value, '');
+  await act(async () => r.update(React.createElement(DocumentQaPanel, { ...props, active: false })));
+  assert.equal(field(r).props.value, answered.question);
+  await act(async () => { answer({ message: answered, limits: limits(1) }); });
+  assert.equal(field(r).props.value, answered.question);
+  assert.doesNotMatch(text(r), /Đạo hàm của x bằng 1/);
+});

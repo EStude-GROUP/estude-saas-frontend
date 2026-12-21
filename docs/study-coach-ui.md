@@ -299,6 +299,10 @@ Kết quả kiểm tra của lượt viết lại:
   bấm số nguồn sẽ mở đoạn trích ngay trong chat.
 - Nút hỏi tại nội dung kiến thức/thẻ ghi nhớ chỉ điền bản nháp có thể sửa,
   không tự gửi. Bản đồ chuyển cột theo chiều rộng còn lại khi chat mở.
+- Bấm gửi sẽ đưa câu hỏi vào chat và xóa ô nhập ngay; trạng thái đang trả lời
+  hoặc chờ AI nằm dưới câu hỏi. Khi nhận kết quả, thay phần chờ bằng câu trả
+  lời đã lưu, không thêm câu hỏi trùng. Nếu gửi lỗi hoặc đóng chat khi đang
+  chờ, khôi phục nội dung vào ô nhập để sửa/thử lại với cùng mã yêu cầu.
 - Đóng chat hủy request phía trình duyệt và vòng chờ tự thử lại; không cam kết
   hủy xử lý đã bắt đầu trên server. Mở lại sẽ tải lịch sử để đối chiếu. Thử lại
   cùng câu hỏi sau lỗi giữ clientRequestId để dùng kết quả đã lưu nếu có.

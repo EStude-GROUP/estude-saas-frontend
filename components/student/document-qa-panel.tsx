@@ -9,6 +9,12 @@ import { MAX_QUESTION_LENGTH, answerParts, checkQuestion, continuesConversation,
 import type { DocumentQaKind, DocumentQaLimits, DocumentQaMessage } from "@/types/document-qa";
 import type { DocumentQaDraft } from "@/components/student/document-qa-workspace";
 
+interface OutgoingQuestion {
+  question: string;
+  contextLabel: string;
+  startNew: boolean;
+}
+
 export function DocumentQaPanel({ kind, documentId, documentName, docked = false, active = true, draft, onClose, sleep, initialQuestion = "" }: {
   kind: DocumentQaKind; documentId: string; documentName?: string; docked?: boolean; active?: boolean;
   draft?: DocumentQaDraft; onClose?: () => void; sleep?: (ms: number) => Promise<void>; initialQuestion?: string;
@@ -21,6 +27,7 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
   const [historyError, setHistoryError] = useState("");
   const [loadVersion, setLoadVersion] = useState(0);
   const [asking, setAsking] = useState(false);
+  const [outgoing, setOutgoing] = useState<OutgoingQuestion | null>(null);
   const [error, setError] = useState("");
   const [queueNotice, setQueueNotice] = useState("");
   const [startNew, setStartNew] = useState(false);
@@ -52,13 +59,21 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
   // lost response does not prove the server failed to save/charge the answer.
   useEffect(() => {
     const generation = requestGeneration;
-    if (!active) { setAsking(false); setQueueNotice(""); }
     return () => {
       generation.current++;
       askController.current?.abort();
       lock.current = false;
     };
   }, [active, kind, documentId]);
+
+  useEffect(() => {
+    if (active) return;
+    setAsking(false); setQueueNotice("");
+    if (outgoing) {
+      setQuestion(outgoing.question); setContextLabel(outgoing.contextLabel);
+      setOutgoing(null);
+    }
+  }, [active, outgoing]);
 
   useEffect(() => {
     if (!draft || draft.version === appliedDraft.current || asking) return;
@@ -71,7 +86,7 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
   useEffect(() => {
     const history = historyRef.current;
     if (history && followLatest.current) history.scrollTop = history.scrollHeight;
-  }, [messages, active]);
+  }, [messages, active, outgoing, queueNotice]);
 
   const exhausted = limits !== null && limits.remaining <= 0;
   const breaks = conversationBreaks(messages);
@@ -83,6 +98,8 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
     if (!checked.ok) { setError(checked.reason); return; }
     lock.current = true; followLatest.current = true;
     setAsking(true); setError(""); setQueueNotice("");
+    setOutgoing({ question: checked.question, contextLabel, startNew });
+    setQuestion(""); setContextLabel("");
     const generation = ++requestGeneration.current;
     const controller = new AbortController();
     askController.current = controller;
@@ -95,16 +112,17 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
       });
       if (controller.signal.aborted || generation !== requestGeneration.current) return;
       setMessages((current) => [...current.filter((m) => m.id !== result.message.id), result.message]);
-      setLimits(result.limits); setQuestion(""); setContextLabel(""); setStartNew(false);
+      setLimits(result.limits); setStartNew(false);
       pendingRequest.current = null;
     } catch (cause) {
       if (controller.signal.aborted || generation !== requestGeneration.current) return;
       const { message, limitReached } = qaErrorMessage(cause);
       setError(message);
+      setQuestion(checked.question); setContextLabel(contextLabel);
       if (limitReached) void documentQaService.limits().then((next) => { if (!controller.signal.aborted) setLimits(next); }).catch(() => undefined);
     } finally {
       if (generation === requestGeneration.current) {
-        lock.current = false; setAsking(false); setQueueNotice("");
+        lock.current = false; setAsking(false); setOutgoing(null); setQueueNotice("");
       }
     }
   }
@@ -149,12 +167,18 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
               </details>
             </div>}
         </li>)}
-        {!loading && !historyError && !messages.length ? <li className="py-6 text-center text-sm leading-6 text-slate-500"><MessageCircleQuestion className="mx-auto mb-3 size-8 text-brand-500" />Chưa có câu hỏi nào. Bạn có thể hỏi về kiến thức hoặc ví dụ trong tài liệu.</li> : null}
+        {outgoing ? <li className="space-y-3" aria-label="Câu hỏi đang gửi">
+          {outgoing.startNew && messages.length > 0 ? <div role="separator" aria-label="Chủ đề mới" className="flex items-center gap-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200" />Chủ đề mới<span className="h-px flex-1 bg-slate-200" /></div> : null}
+          <p className="ml-auto w-fit max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2.5 text-sm leading-6 text-white">{outgoing.question}</p>
+          <div role="status" className="flex items-start gap-2 rounded-2xl rounded-tl-sm border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-600">
+            <LoaderCircle className="mt-1 size-4 shrink-0 animate-spin" />
+            <p>{queueNotice || "Đang tìm câu trả lời trong tài liệu…"}{queueNotice ? <span className="mt-1 block text-xs">Bạn không cần gửi lại câu hỏi và không bị tính thêm lượt hỏi.</span> : null}</p>
+          </div>
+        </li> : null}
+        {!loading && !historyError && !messages.length && !outgoing ? <li className="py-6 text-center text-sm leading-6 text-slate-500"><MessageCircleQuestion className="mx-auto mb-3 size-8 text-brand-500" />Chưa có câu hỏi nào. Bạn có thể hỏi về kiến thức hoặc ví dụ trong tài liệu.</li> : null}
       </ol>
     </div>
     <form className={`shrink-0 ${docked ? "border-t border-slate-100 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "mt-4"}`} onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      {asking ? <p role="status" className="mb-2 flex items-center gap-2 text-xs text-slate-600"><LoaderCircle className="size-4 shrink-0 animate-spin" />Đang tìm câu trả lời trong tài liệu…</p> : null}
-      {queueNotice ? <p role="status" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">{queueNotice} Bạn không cần gửi lại câu hỏi và không bị tính thêm lượt hỏi.</p> : null}
       {error ? <p role="alert" className="mb-2 rounded-lg bg-rose-50 p-2 text-xs font-semibold text-rose-700">{error}</p> : null}
       {contextLabel ? <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-blue-50 px-2 py-1 text-xs text-brand-700"><span className="min-w-0 truncate">Đang hỏi: {contextLabel}</span><Button variant="plain" aria-label="Bỏ nội dung được chọn" className="grid size-8 shrink-0 place-items-center" onClick={() => setContextLabel("")}><X className="size-3" /></Button></div> : null}
       <div className={docked ? "flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-blue-100" : ""}>
@@ -162,7 +186,7 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
           className={docked ? "!min-h-16 !w-auto min-w-0 flex-1 !resize-none !border-0 !bg-transparent !p-1 !text-base !shadow-none !ring-0 lg:!text-sm" : undefined}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void submit(); } }}
-          placeholder={exhausted ? "Bạn đã dùng hết lượt hỏi hôm nay." : docked ? "Bạn muốn hiểu thêm điều gì?" : "Ví dụ: Định nghĩa đạo hàm trong tài liệu là gì?"} />
+          placeholder={asking ? "Đang chờ AI trả lời…" : exhausted ? "Bạn đã dùng hết lượt hỏi hôm nay." : docked ? "Bạn muốn hiểu thêm điều gì?" : "Ví dụ: Định nghĩa đạo hàm trong tài liệu là gì?"} />
         {docked ? <Button type="submit" aria-label="Hỏi" className="!size-9 shrink-0 !p-0" disabled={blocked || length < 3}>{asking ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}</Button> : null}
       </div>
       {conversationHint(messages, startNew) ? <p className="mt-2 text-[11px] leading-5 text-slate-500">{conversationHint(messages, startNew)}</p> : null}
