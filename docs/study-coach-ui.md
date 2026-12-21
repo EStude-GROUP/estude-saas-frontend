@@ -290,6 +290,10 @@ Kết quả kiểm tra của lượt viết lại:
 - `DocumentQaWorkspace` dùng chung cho chi tiết tài liệu, bản đồ kiến thức,
   thẻ ghi nhớ và tài liệu trong môn học. Nút **Hỏi AI** mở chat thay cho khối
   hỏi đáp nằm sâu trong trang. Chưa mở chat thì chưa tải lịch sử.
+- Lịch sử tải bằng `limit=20&offset=0`; cuộn lên hoặc bấm **Xem câu hỏi cũ hơn**
+  mới lấy trang kế tiếp. Dùng `pagination.nextOffset` và giữ mốc `before` từ
+  API, không tăng offset khi có câu mới. Chèn câu cũ giữ vị trí đọc, chống
+  tải đồng thời/trùng ID; lỗi trang cũ giữ nguyên chat và cho thử lại.
 - Desktop từ 1024px: chat ở cột bên phải, lịch sử cuộn riêng, ô nhập ở cuối.
   Khi thu gọn, nút nổi mở lại câu hỏi đang soạn. Dưới 1024px: dùng dialog
   toàn màn hình, giữ focus trong chat, khóa cuộn nền và hỗ trợ Escape/đóng.

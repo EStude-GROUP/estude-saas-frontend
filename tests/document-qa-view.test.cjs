@@ -105,3 +105,21 @@ test('the hint says what the next question will be read against', () => {
   assert.match(view.conversationHint([msg('a', 5)], true), /chủ đề mới/);
   assert.equal(view.conversationHint([msg('a', 500)], false), '');
 });
+
+test('history serializes a bounded page and its snapshot instead of requesting the whole conversation', async (t) => {
+  const auth = require('../lib/auth-api.ts');
+  const original = auth.authenticatedRequest;
+  t.after(() => { auth.authenticatedRequest = original; });
+  const requests = [];
+  auth.authenticatedRequest = async (path, options) => { requests.push({ path, options }); return {}; };
+  const controller = new AbortController();
+  await api.documentQaService.history('own', 'doc/id', {}, controller.signal);
+  assert.equal(requests[0].path, '/study-qa/documents/own/doc%2Fid/messages?limit=20&offset=0');
+  assert.equal(requests[0].options.signal, controller.signal);
+  const before = '2026-12-21T08:00:00.123456+07:00';
+  await api.documentQaService.history('course', 'doc', { limit: 20, offset: 40, before });
+  const url = new URL(requests[1].path, 'http://fixture.test');
+  assert.equal(url.searchParams.get('limit'), '20');
+  assert.equal(url.searchParams.get('offset'), '40');
+  assert.equal(url.searchParams.get('before'), before);
+});

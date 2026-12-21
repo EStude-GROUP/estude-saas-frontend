@@ -2,10 +2,15 @@ import { ApiError, authenticatedRequest } from "@/lib/auth-api";
 import type { DocumentQaHistory, DocumentQaKind, DocumentQaLimits, DocumentQaResult } from "@/types/document-qa";
 import { QA_QUEUE_CODE } from "@/lib/document-qa-view";
 
+export const QA_HISTORY_PAGE_SIZE = 20;
+
 export const documentQaService = {
   limits: () => authenticatedRequest<DocumentQaLimits>("/study-qa/limits", { cache: "no-store" }),
-  history: (kind: DocumentQaKind, id: string, signal?: AbortSignal) =>
-    authenticatedRequest<DocumentQaHistory>(`/study-qa/documents/${kind}/${encodeURIComponent(id)}/messages`, { cache: "no-store", signal }),
+  history: (kind: DocumentQaKind, id: string, page: { limit?: number; offset?: number; before?: string } = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ limit: String(page.limit ?? QA_HISTORY_PAGE_SIZE), offset: String(page.offset ?? 0) });
+    if (page.before) query.set("before", page.before);
+    return authenticatedRequest<DocumentQaHistory>(`/study-qa/documents/${kind}/${encodeURIComponent(id)}/messages?${query}`, { cache: "no-store", signal });
+  },
   ask: (kind: DocumentQaKind, id: string, question: string, clientRequestId: string, newConversation = false, signal?: AbortSignal) =>
     authenticatedRequest<DocumentQaResult>(`/study-qa/documents/${kind}/${encodeURIComponent(id)}/ask`, {
       method: "POST",

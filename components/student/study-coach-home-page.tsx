@@ -7,11 +7,11 @@ import { useRouter } from "@/lib/portal-navigation";
 import { StudentShell } from "@/components/student/student-shell";
 import { StudentExamReviewPanel } from "@/components/student/student-review-page";
 import { StudyCoachMaterialLibrary } from "@/components/student/study-coach-material-library";
-import { LearningError, LearningMetrics, LearningSkeleton, AssessmentExplanation } from "@/components/student/study-coach-progress-ui";
+import { LearningError, LearningSkeleton, MasteryDistribution, AssessmentExplanation } from "@/components/student/study-coach-progress-ui";
 import { Button } from "@/components/ui/button";
 import { studyCoachService } from "@/lib/study-coach-api";
 import { studentError } from "@/lib/study-coach-view";
-import { learningSummary, nextLearningActions, summarizeConcepts } from "@/lib/study-coach-progress";
+import { nextLearningActions, summarizeConcepts } from "@/lib/study-coach-progress";
 import type { ConceptMasteryView, LearningInsight, StudyCoachCapabilities, StudyCoachMaterial, StudyCoachQuizHistoryItem } from "@/types/study-coach";
 
 type StudyCoachMenu = "self-study" | "exam-review";
@@ -73,17 +73,37 @@ export function StudyCoachHomePage() {
   return <StudentShell><div data-testid="study-coach-home" className="min-w-0">
     <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-bold text-brand-600">Study Coach</p><h1 className="mt-1 text-2xl font-black text-slate-950">Học tập theo cách của bạn</h1></div><nav className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label="Chọn nội dung Study Coach">{([{ value: "self-study", label: "Tự học", Icon: Layers }, ...(FEATURES.examAnalysis ? [{ value: "exam-review", label: "Ôn tập bài kiểm tra", Icon: BookOpenCheck }] : [])] as const).map(({ value, label, Icon }) => <Button key={value} variant={activeMenu === value ? "primary" : "ghost"} onClick={() => selectMenu(value as StudyCoachMenu)} aria-current={activeMenu === value ? "page" : undefined}><Icon className="size-4" />{label}</Button>)}</nav></header>
     {activeMenu === "exam-review" ? <section id="exam-review" className="mt-5"><StudentExamReviewPanel embedded /></section> : <>
-      <section className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-5 sm:p-6"><p className="text-sm font-bold text-brand-700">Chào bạn, hôm nay mình học gì?</p><h2 className="mt-1 text-xl font-black text-slate-950">Tiếp tục từ nội dung bạn cần</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{loading ? "Đang tải kết quả học tập của bạn…" : progress === null ? "Chọn tài liệu để bắt đầu hoặc tiếp tục học." : learningSummary(progress)}</p>{actions[0] ? <Button className="mt-4" onClick={() => router.push(actions[0].href)}>{actions[0].label}<ArrowRight className="size-4" /></Button> : null}</section>
       {loading ? <LearningSkeleton /> : error ? <LearningError message={error} onRetry={() => void load()} /> : capabilities ? <>
-        {partialErrors.length ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">Chưa tải được {partialErrors.join(", ")}. Các phần còn lại vẫn dùng được. <Button variant="ghost" onClick={() => void load()}>Tải lại dữ liệu</Button></div> : null}
-        <LearningMetrics values={[
-          { label: "Tài liệu học tập", value: materials === null ? "—" : String(materials.length) },
-          { label: "Tài liệu đã luyện tập", value: summary ? String(practicedIds.size) : "—" },
-          { label: "Nội dung đã nắm vững", value: summary ? String(summary.mastered) : "—" },
-          { label: "Nội dung cần ôn lại", value: summary ? String(summary.support) : "—" },
-        ]} />
-
-        <section className="mt-6" aria-label="Bạn nên học gì tiếp theo?"><h2 className="text-lg font-black text-slate-950">Bạn nên học gì tiếp theo?</h2>{actions.length ? <div className="mt-3 grid gap-3 lg:grid-cols-3">{actions.map((action) => <article key={action.id} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5" data-testid={action.source === "recommendation" ? "insight-next-action" : "learning-shortcut"}><p className="text-xs font-bold text-brand-700">{action.source === "recommendation" ? "Gợi ý học tiếp" : "Học tiếp"}</p><h3 className="mt-2 line-clamp-2 break-words font-bold [overflow-wrap:anywhere]" title={action.title}>{action.title}</h3><p className="my-3 text-sm leading-6 text-slate-600">{action.reason}</p><Button className="mt-auto w-fit" variant="outline" onClick={() => router.push(action.href)}>{action.label}<ArrowRight className="size-4" /></Button></article>)}</div> : <p className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{materials === null ? "Đang chờ thư viện tài liệu." : !materials.length ? "Tải tài liệu đầu tiên để bắt đầu học cùng Study Coach." : "Chưa có hoạt động để bắt đầu. Bạn hãy xem tài liệu đã sẵn sàng học chưa."}</p>}</section>
+        {partialErrors.length ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">Chưa tải được {partialErrors.join(", ")}. Các phần còn lại vẫn dùng được. <Button variant="ghost" onClick={() => void load()}>Tải lại dữ liệu</Button></div> : null}
+        <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <section className="min-w-0 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:p-5" aria-label="Bạn nên học gì tiếp theo?">
+            <h2 className="text-lg font-black text-slate-950">Bạn nên học gì tiếp theo?</h2>
+            {actions[0] ? <article className="mt-4 min-w-0" data-testid={actions[0].source === "recommendation" ? "insight-next-action" : "learning-shortcut"}>
+              <p className="text-xs font-bold text-brand-700">{actions[0].source === "recommendation" ? "Gợi ý học tiếp" : "Lối tắt học tập"}</p>
+              <h3 className="mt-1 break-words text-xl font-black text-slate-950 [overflow-wrap:anywhere]">{actions[0].title}</h3>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{actions[0].reason}</p>
+              <Button className="mt-3 !h-auto min-h-10 py-2" onClick={() => router.push(actions[0].href)}>{actions[0].label}<ArrowRight className="size-4" /></Button>
+            </article> : <div className="mt-3">
+              <p className="text-sm leading-6 text-slate-600">{!capabilities.materials.enabled ? "Thư viện tài liệu hiện chưa được bật." : materials === null ? "Chọn tài liệu trong thư viện bên dưới để bắt đầu hoặc tiếp tục học." : !materials.length ? "Tải tài liệu đầu tiên để bắt đầu học cùng Study Coach." : "Chưa có hoạt động để bắt đầu. Bạn hãy xem tài liệu đã sẵn sàng học chưa."}</p>
+              {capabilities.materials.enabled ? <Button variant="outline" className="mt-3" onClick={() => document.getElementById("study-coach-materials")?.scrollIntoView({ block: "start" })}>Đến thư viện tài liệu<ArrowRight className="size-4" /></Button> : null}
+            </div>}
+            {actions.length > 1 ? <div className="mt-4 divide-y divide-blue-100 border-t border-blue-100">{actions.slice(1).map((action) => <article key={action.id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3 last:pb-0" data-testid={action.source === "recommendation" ? "insight-next-action" : "learning-shortcut"}>
+              <div className="min-w-0 flex-1 basis-48"><p className="text-[11px] font-bold text-brand-700">{action.source === "recommendation" ? "Gợi ý học tiếp" : "Lối tắt học tập"}</p><h3 className="mt-1 break-words text-sm font-bold text-slate-900 [overflow-wrap:anywhere]">{action.title}</h3><p className="mt-1 text-xs leading-5 text-slate-600">{action.reason}</p></div>
+              <Button variant="ghost" className="!h-auto min-h-10 shrink-0 py-2 text-brand-700" onClick={() => router.push(action.href)}>{action.label}<ArrowRight className="size-4" /></Button>
+            </article>)}</div> : null}
+          </section>
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Tổng quan học tập">
+            <h2 className="text-base font-black text-slate-950">Tình hình học tập hiện tại</h2>
+            <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4">
+              {[{ label: "Tài liệu học tập", value: materials === null ? "—" : String(materials.length) },
+                { label: "Tài liệu đã luyện tập", value: summary ? String(practicedIds.size) : "—" },
+                { label: "Nội dung đã nắm vững", value: summary ? String(summary.mastered) : "—" },
+                { label: "Nội dung cần ôn lại", value: summary ? String(summary.support) : "—" }].map((metric) => <div key={metric.label}><dt className="text-xs leading-5 text-slate-500">{metric.label}</dt><dd className="mt-1 text-2xl font-black text-slate-950">{metric.value}</dd></div>)}
+            </dl>
+            {progress && summary && summary.total > 0 ? <div className="mt-4 border-t border-slate-100 pt-4"><MasteryDistribution items={progress} compact /></div> : <p className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">{progress === null ? "Chưa có đủ dữ liệu tiến độ để tổng hợp mức độ nắm vững." : "Chưa có nội dung kiến thức để theo dõi."}</p>}
+            <p className="mt-3 text-xs leading-5 text-slate-500">Tổng hợp theo các tài liệu hiện tại. Đã luyện tập chưa có nghĩa là đã hoàn thành tài liệu.</p>
+          </section>
+        </div>
         {capabilities.materials.enabled ? <StudyCoachMaterialLibrary capabilities={capabilities} mastery={progress} history={history} onLibraryChange={libraryChanged} /> : <p className="mt-5 text-sm text-slate-500">Bạn chưa mở được thư viện lúc này. Hãy thử lại sau.</p>}
         {capabilities.insights.enabled ? <Button variant="ghost" className="mt-4" onClick={() => router.push("/student/study-coach/insights")}><Sparkles className="size-4" /> Xem nhận xét học tập</Button> : null}
         <AssessmentExplanation />

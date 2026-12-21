@@ -1,12 +1,12 @@
 "use client";
 
 import { ArrowUp, FileText, LoaderCircle, MessageCircleQuestion, PanelRightClose, Quote, SearchX, X } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/form-control";
-import { askWithQueueRetry, documentQaService } from "@/lib/document-qa-api";
+import { askWithQueueRetry, documentQaService, QA_HISTORY_PAGE_SIZE } from "@/lib/document-qa-api";
 import { MAX_QUESTION_LENGTH, answerParts, checkQuestion, continuesConversation, conversationBreaks, conversationHint, limitSummary, newRequestId, qaErrorMessage } from "@/lib/document-qa-view";
-import type { DocumentQaKind, DocumentQaLimits, DocumentQaMessage } from "@/types/document-qa";
+import type { DocumentQaHistoryPagination, DocumentQaKind, DocumentQaLimits, DocumentQaMessage } from "@/types/document-qa";
 import type { DocumentQaDraft } from "@/components/student/document-qa-workspace";
 
 interface OutgoingQuestion {
@@ -26,6 +26,9 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
   const [loadVersion, setLoadVersion] = useState(0);
+  const [pagination, setPagination] = useState<DocumentQaHistoryPagination | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
   const [asking, setAsking] = useState(false);
   const [outgoing, setOutgoing] = useState<OutgoingQuestion | null>(null);
   const [error, setError] = useState("");
@@ -34,6 +37,9 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
   const pendingRequest = useRef<{ payload: string; id: string } | null>(null);
   const lock = useRef(false);
   const historyRef = useRef<HTMLOListElement>(null);
+  const historyController = useRef<AbortController | null>(null);
+  const olderLock = useRef(false);
+  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const followLatest = useRef(true);
   const askController = useRef<AbortController | null>(null);
@@ -44,11 +50,13 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
     if (!active) return;
     let cancelled = false;
     const controller = new AbortController();
+    historyController.current = controller;
+    olderLock.current = false; prependAnchor.current = null;
     followLatest.current = true;
-    setLoading(true); setHistoryError("");
-    void documentQaService.history(kind, documentId, controller.signal).then((history) => {
+    setLoading(true); setHistoryError(""); setPagination(null); setOlderError(""); setLoadingOlder(false);
+    void documentQaService.history(kind, documentId, { limit: QA_HISTORY_PAGE_SIZE, offset: 0 }, controller.signal).then((history) => {
       if (cancelled) return;
-      setMessages(history.messages); setLimits(history.limits);
+      setMessages(history.messages); setLimits(history.limits); setPagination(history.pagination ?? null);
     }).catch((cause) => {
       if (!cancelled) setHistoryError(qaErrorMessage(cause).message);
     }).finally(() => { if (!cancelled) setLoading(false); });
@@ -83,10 +91,40 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
     fieldRef.current?.focus({ preventScroll: true });
   }, [draft, asking]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const history = historyRef.current;
-    if (history && followLatest.current) history.scrollTop = history.scrollHeight;
+    if (!history) return;
+    if (prependAnchor.current) {
+      const anchor = prependAnchor.current;
+      history.scrollTop = anchor.top + history.scrollHeight - anchor.height;
+      prependAnchor.current = null;
+    } else if (followLatest.current) history.scrollTop = history.scrollHeight;
   }, [messages, active, outgoing, queueNotice]);
+
+  async function loadOlder() {
+    const controller = historyController.current;
+    if (!active || loading || olderLock.current || !pagination?.hasMore || pagination.nextOffset === null || !controller || controller.signal.aborted) return;
+    olderLock.current = true;
+    followLatest.current = false;
+    setLoadingOlder(true); setOlderError("");
+    try {
+      const history = await documentQaService.history(kind, documentId, {
+        limit: QA_HISTORY_PAGE_SIZE, offset: pagination.nextOffset, before: pagination.before,
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      const list = historyRef.current;
+      if (list && !followLatest.current) prependAnchor.current = { height: list.scrollHeight, top: list.scrollTop };
+      setMessages((current) => {
+        const ids = new Set(current.map((message) => message.id));
+        return [...history.messages.filter((message) => !ids.has(message.id)), ...current];
+      });
+      setPagination(history.pagination ?? null);
+    } catch {
+      if (!controller.signal.aborted) setOlderError("Chưa tải được câu hỏi cũ. Bạn hãy thử lại.");
+    } finally {
+      if (!controller.signal.aborted) { olderLock.current = false; setLoadingOlder(false); }
+    }
+  }
 
   const exhausted = limits !== null && limits.remaining <= 0;
   const breaks = conversationBreaks(messages);
@@ -145,9 +183,19 @@ export function DocumentQaPanel({ kind, documentId, documentName, docked = false
       {loading ? <p role="status" className="shrink-0 px-4 pt-4 text-sm text-slate-500">Đang tải lịch sử hỏi đáp…</p> : null}
       {historyError ? <div role="alert" className="m-4 text-sm text-rose-700">{historyError}<Button variant="ghost" size="sm" onClick={() => setLoadVersion((v) => v + 1)}>Tải lại lịch sử</Button></div> : null}
       <ol ref={historyRef} aria-label="Lịch sử hỏi đáp" tabIndex={0} aria-live="polite"
-        onScroll={(event) => { const history = event.currentTarget; followLatest.current = history.scrollHeight - history.scrollTop - history.clientHeight < 80; }}
+        onScroll={(event) => {
+          const history = event.currentTarget;
+          followLatest.current = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+          if (history.scrollTop < 80 && !followLatest.current && !olderError) void loadOlder();
+        }}
         className={`space-y-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300 ${docked ? "min-h-0 flex-1 p-4" : "mt-4 max-h-[min(52dvh,480px)] rounded-lg pr-2"}`}>
-        {messages.map((message, index) => <li key={message.id} className="space-y-3">
+        {pagination?.hasMore ? <li className="text-center">
+          {olderError ? <p role="alert" className="mb-1 text-xs text-rose-700">{olderError}</p> : null}
+          <Button variant="ghost" size="sm" disabled={loadingOlder || loading} onClick={() => void loadOlder()}>
+            {loadingOlder ? <><LoaderCircle className="size-3 animate-spin" />Đang tải câu hỏi cũ…</> : olderError ? "Thử tải lại câu hỏi cũ" : "Xem câu hỏi cũ hơn"}
+          </Button>
+        </li> : null}
+        {messages.map((message, index) => <li key={message.id} data-message-id={message.id} className="space-y-3">
           {breaks[index] ? <div role="separator" aria-label="Chủ đề mới" className="flex items-center gap-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200" />Chủ đề mới<span className="h-px flex-1 bg-slate-200" /></div> : null}
           <p className="ml-auto w-fit max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2.5 text-sm leading-6 text-white">{message.question}</p>
           {message.status === "NOT_FOUND"

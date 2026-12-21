@@ -32,6 +32,16 @@ export interface DocumentQaHistory {
   document: { id: string; name: string; kind: string };
   messages: DocumentQaMessage[];
   limits: DocumentQaLimits;
+  pagination: DocumentQaHistoryPagination;
+}
+
+export interface DocumentQaHistoryPagination {
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+  /** Keep this snapshot when requesting older pages, including after a new ask. */
+  before: string;
 }
 
 export interface DocumentQaResult {

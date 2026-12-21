@@ -34,7 +34,7 @@ const text = (r) => textOf(r.toJSON());
 const field = (r) => r.root.findByType('textarea');
 const write = (r, value) => act(async () => field(r).props.onChange({ target: { value } }));
 const submit = (r) => act(async () => { await r.root.findByType('form').props.onSubmit({ preventDefault() {} }); });
-const history = (messages, used = messages.length) => ({ document: { id: 'doc-1', name: 'Giải tích.pdf', kind: 'COURSE' }, messages, limits: limits(used) });
+const history = (messages, used = messages.length) => ({ pagination: { limit: 20, offset: 0, hasMore: false, nextOffset: null, before: '2026-12-21T08:00:00Z' }, document: { id: 'doc-1', name: 'Giải tích.pdf', kind: 'COURSE' }, messages, limits: limits(used) });
 
 test('earlier answers are shown with the passages they rely on', async (t) => {
   stub(history([answered, refused], 2), () => { throw new Error('unused'); });
@@ -329,4 +329,80 @@ test('closing during a send restores the question and ignores a late response', 
   await act(async () => { answer({ message: answered, limits: limits(1) }); });
   assert.equal(field(r).props.value, answered.question);
   assert.doesNotMatch(text(r), /Đạo hàm của x bằng 1/);
+});
+
+const oldMessage = (n) => ({ ...answered, id: `old-${n}`, question: `Câu hỏi lịch sử ${n}`, conversationId: 'old-topic' });
+const historyPage = (start, end, offset, hasMore) => ({ ...history(Array.from({ length: end - start + 1 }, (_, i) => oldMessage(start + i)), 0), pagination: { limit: 20, offset, hasMore, nextOffset: hasMore ? offset + 20 : null, before: '2026-12-21T08:00:00.123456Z' } });
+
+test('history requests only the latest page, then prepends older pages on demand using the same snapshot', async (t) => {
+  const requests = [];
+  stub(history([], 0), () => ({ message: { ...answered, id: 'new-answer' }, limits: limits(1) }));
+  documentQaService.history = async (kind, id, page) => {
+    requests.push({ ...page });
+    if (!page.offset) return historyPage(26, 45, 0, true);
+    if (page.offset === 20) return historyPage(6, 25, 20, true);
+    return historyPage(1, 5, 40, false);
+  };
+  const r = await mount(t);
+  assert.deepEqual(requests, [{ limit: 20, offset: 0 }], 'no loop that downloads all pages on opening');
+  assert.doesNotMatch(text(r), /Câu hỏi lịch sử 25\b/);
+  await write(r, answered.question); await submit(r);
+  await act(async () => button(r, 'Xem câu hỏi cũ hơn').props.onClick());
+  assert.deepEqual(requests[1], { limit: 20, offset: 20, before: '2026-12-21T08:00:00.123456Z' }, 'a new answer must not change the history snapshot or offset');
+  const shownIds = () => r.root.findAll((n) => n.type === 'li' && n.props['data-message-id']).map((n) => n.props['data-message-id']);
+  assert.deepEqual(shownIds(), [...Array.from({ length: 40 }, (_, i) => `old-${i + 6}`), 'new-answer']);
+  await act(async () => button(r, 'Xem câu hỏi cũ hơn').props.onClick());
+  assert.deepEqual(requests[2], { limit: 20, offset: 40, before: '2026-12-21T08:00:00.123456Z' });
+  assert.equal(shownIds().length, 46);
+  assert.equal(button(r, 'Xem câu hỏi cũ hơn'), undefined);
+});
+
+test('scrolling to older history coalesces concurrent events and never duplicates overlapping messages', async (t) => {
+  let finishOlder;
+  let calls = 0;
+  documentQaService.history = async () => ++calls === 1 ? historyPage(21, 40, 0, true) : new Promise((resolve) => { finishOlder = resolve; });
+  const r = await mount(t);
+  const scroll = () => r.root.findByProps({ 'aria-label': 'Lịch sử hỏi đáp' }).props.onScroll({ currentTarget: { scrollHeight: 2000, scrollTop: 0, clientHeight: 500 } });
+  await act(async () => { scroll(); scroll(); scroll(); });
+  assert.equal(calls, 2, 'one request at a time');
+  await act(async () => { finishOlder(historyPage(1, 21, 20, false)); });
+  const ids = r.root.findAll((n) => n.type === 'li' && n.props['data-message-id']).map((n) => n.props['data-message-id']);
+  assert.equal(ids.length, 40);
+  assert.equal(new Set(ids).size, 40);
+});
+
+test('an older-page failure keeps current messages and can be retried at the same offset', async (t) => {
+  const requests = [];
+  documentQaService.history = async (kind, id, page) => {
+    requests.push(page);
+    if (requests.length === 1) return historyPage(21, 40, 0, true);
+    if (requests.length === 2) throw new Error('offline');
+    return historyPage(1, 20, 20, false);
+  };
+  const r = await mount(t);
+  await act(async () => button(r, 'Xem câu hỏi cũ hơn').props.onClick());
+  assert.match(text(r), /Chưa tải được câu hỏi cũ/);
+  assert.match(text(r), /Câu hỏi lịch sử 40/);
+  assert.equal(field(r).props.disabled, false);
+  await act(async () => button(r, 'Thử tải lại câu hỏi cũ').props.onClick());
+  assert.deepEqual(requests[1], requests[2]);
+  assert.match(text(r), /Câu hỏi lịch sử 1\b/);
+  assert.doesNotMatch(text(r), /Chưa tải được câu hỏi cũ/);
+});
+
+test('closing cancels an older-page request and ignores its late result', async (t) => {
+  let finishOlder, signal;
+  let calls = 0;
+  documentQaService.history = async (kind, id, page, requestSignal) => {
+    if (++calls === 1) return historyPage(21, 40, 0, true);
+    signal = requestSignal;
+    return new Promise((resolve) => { finishOlder = resolve; });
+  };
+  const props = { kind: 'course', documentId: 'doc-1' };
+  const r = await mount(t, props);
+  await act(async () => button(r, 'Xem câu hỏi cũ hơn').props.onClick());
+  await act(async () => r.update(React.createElement(DocumentQaPanel, { ...props, active: false })));
+  assert.equal(signal.aborted, true);
+  await act(async () => { finishOlder(historyPage(1, 20, 20, false)); });
+  assert.doesNotMatch(text(r), /Câu hỏi lịch sử 1\b/);
 });
