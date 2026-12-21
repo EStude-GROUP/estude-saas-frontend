@@ -98,7 +98,7 @@ export function DocumentQaWorkspace({ source, children }: { source?: DocumentQaS
   };
 
   return <QaWorkspaceContext.Provider value={{ open, panelId, ask }}>
-    <div className={`grid min-w-0 items-start gap-5 ${open ? "lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
+    <div data-document-qa-open={open} className={`grid min-w-0 items-start gap-5 ${open ? "lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_400px] 2xl:grid-cols-[minmax(0,1fr)_480px]" : ""}`}>
       <div className="min-w-0 [container-type:inline-size]">{children}</div>
       {selected ? <dialog ref={dialogRef} id={panelId} aria-label={`Hỏi AI về ${selected.name}`} aria-modal={mobile && open ? true : undefined}
         role={mobile ? "dialog" : "complementary"}

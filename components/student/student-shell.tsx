@@ -364,7 +364,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
         onOpenNotification={openNotification}
       />
 
-      <main className="mx-auto max-w-[1480px] px-4 pb-8 pt-20 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1480px] px-4 pb-8 pt-20 sm:px-6 lg:px-8 lg:has-[[data-document-qa-open=true]]:max-w-none">
         {children}
       </main>
 
