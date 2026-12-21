@@ -24,6 +24,7 @@ import {
 import { UnsavedQuestionChanges } from "./unsaved-question-changes";
 import { AiQuestionJobsDialog, AiQuestionJobProgress, aiQuestionJobStatus } from "./ai-question-jobs-dialog";
 import { aiQuestionWorkspaceSnapshot, normalizeAiQuestionForm } from "@/lib/ai-question-workspace";
+import { aiDocumentFailureMessage, isAiQuestionDocument } from "@/lib/ai-question-materials";
 import { Button } from "@/components/ui/button";
 import { QuestionFigurePreview } from "./question-figure-preview";
 import { attachFigureImages } from "@/lib/ai-question-figures";
@@ -218,19 +219,15 @@ export function AiQuestionGeneratorPage() {
             setError("Không tìm thấy thư mục đã chọn. Hãy quay lại ngân hàng câu hỏi và chọn lại thư mục.");
           }
         }
-        const pdfs = materialItems.filter(
-          (item) =>
-            item.mimeType === "application/pdf" ||
-            item.originalName.toLowerCase().endsWith(".pdf"),
-        );
-        setMaterials(pdfs);
+        const sources = materialItems.filter(isAiQuestionDocument);
+        setMaterials(sources);
         setSubjects(subjectItems);
         setAssignedSubjectIds([...new Set(assignedClasses.flatMap((schoolClass) => schoolClass.subjects.map((subject) => subject.id)))]);
         setDifficultySettings(teacherSettings);
         setDifficultyDraft(createDifficultyDraft(teacherSettings));
         // Enter on a fresh form; saved work is opened explicitly from the toolbar.
         const nextForm = normalizeAiQuestionForm({
-          ...initialForm, materialId: pdfs[0]?.id || "", quantity: teacherSettings.defaultQuantity,
+          ...initialForm, materialId: sources[0]?.id || "", quantity: teacherSettings.defaultQuantity,
           difficulty: teacherSettings.effectiveLevels.some((level) => level.code === initialForm.difficulty)
             ? initialForm.difficulty : (teacherSettings.effectiveLevels[0]?.code ?? "MEDIUM"),
         });
@@ -355,7 +352,7 @@ export function AiQuestionGeneratorPage() {
     setError("");
     if (activeJobCount >= 3) { setError("Bạn đang có 3 bộ xử lý nền. Chờ một bộ hoàn tất để gửi yêu cầu tiếp theo."); return; }
     if (!form.materialId) {
-      setError("Thư viện chưa có tài liệu PDF để tạo câu hỏi.");
+      setError("Thư viện chưa có tài liệu PDF, Word hoặc PowerPoint để tạo câu hỏi.");
       return;
     }
     const maxQuantity =
@@ -544,7 +541,7 @@ export function AiQuestionGeneratorPage() {
       <PageHeading
         eyebrow="RAG · Gemini"
         title="Tạo câu hỏi tự động"
-        description="Chọn PDF từ thư viện của bạn. AI chỉ dùng nội dung trong tài liệu và mọi câu đều cần được duyệt trước khi vào ngân hàng."
+        description="Chọn PDF, Word hoặc PowerPoint từ thư viện của bạn. AI chỉ dùng nội dung trong tài liệu và mọi câu đều cần được duyệt trước khi vào ngân hàng."
       />
       {approvalFolderId ? (
         <p className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-brand-800">
@@ -586,7 +583,7 @@ export function AiQuestionGeneratorPage() {
             </span>
             <div>
               <h2 className="font-black text-slate-900">{selectedJob ? "Thông số bộ câu hỏi" : "Cấu hình bộ câu hỏi"}</h2>
-              {!selectedJob ? <p className="mt-0.5 text-xs text-slate-500">Chọn tài liệu PDF và nội dung cần tạo</p> : null}
+              {!selectedJob ? <p className="mt-0.5 text-xs text-slate-500">Chọn tài liệu PDF, Word hoặc PowerPoint và nội dung cần tạo</p> : null}
             </div>
           </div>
           <div className="grid gap-3">
@@ -599,10 +596,10 @@ export function AiQuestionGeneratorPage() {
                   label: material.originalName,
                 }))}
                 onValueChange={(value) => update("materialId", value)}
-                placeholder="Chọn PDF trong thư viện..."
+                placeholder="Chọn tài liệu trong thư viện..."
                 ariaLabel="Chọn tài liệu nguồn"
                 searchable
-                searchPlaceholder="Tìm tài liệu PDF..."
+                searchPlaceholder="Tìm tài liệu PDF, Word, PowerPoint..."
                 emptyMessage="Không tìm thấy tài liệu"
               />
               {!materials.length ? (
@@ -610,10 +607,11 @@ export function AiQuestionGeneratorPage() {
                   href="/teacher/materials"
                   className="text-xs font-bold text-brand-600 hover:underline"
                 >
-                  + Tải PDF lên thư viện trước
+                  + Tải PDF, Word hoặc PowerPoint lên thư viện trước
                 </Link>
               ) : null}
             </Field>
+            <p className="text-xs text-slate-500">Hỗ trợ .pdf, .doc, .docx, .ppt, .pptx tối đa 10 MiB; tài liệu cần có văn bản và không đặt mật khẩu.</p>
             <Field label="Nội dung/mục cần tạo câu hỏi (không bắt buộc)">
               <Textarea
                 rows={4}
@@ -797,7 +795,7 @@ export function AiQuestionGeneratorPage() {
             </div>
             <div className="mt-3"><AiQuestionJobProgress job={selectedJob} /></div>
             {jobRunning ? <p className="mt-2 text-xs leading-5 text-slate-500">Đang lưu tự động. Bạn có thể tạo bộ mới hoặc rời trang; tiến độ luôn có trong “Tiến trình”.</p> : null}
-            {selectedJob.status === "FAILED" ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">Các câu đã tạo được giữ lại. Tiếp tục để tạo phần còn thiếu.</p><Button size="sm" variant="outline" disabled={workspaceBusy} onClick={() => void openJob(selectedJob.id, true)}><RefreshCw className="size-3.5" />Tiếp tục phần còn lại</Button></div> : null}
+            {selectedJob.status === "FAILED" ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">{aiDocumentFailureMessage(selectedJob.errorCode) ?? "Các câu đã tạo được giữ lại. Tiếp tục để tạo phần còn thiếu."}</p><Button size="sm" variant="outline" disabled={workspaceBusy} onClick={() => void openJob(selectedJob.id, true)}><RefreshCw className="size-3.5" />Tiếp tục phần còn lại</Button></div> : null}
           </div> : null}
           {generating ? (
             <div className="grid min-h-[260px] place-items-center rounded-lg border border-slate-200 bg-white p-5 text-center shadow-card xl:min-h-[calc(100dvh-96px)]">

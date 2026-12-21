@@ -49,7 +49,7 @@ async function render(t, options = {}) {
     if (id === '@/components/ui/toggle-switch') return { ToggleSwitch: () => null };
     if (id === '@/lib/subject-localization') return { getVietnameseSubjectName: (value) => value.name };
     if (id === '@/lib/assessment-api') return {
-      academicDataService: { getMaterialLibrary: async () => [{ id: 'material', originalName: 'Toán.pdf', mimeType: 'application/pdf' }], getSubjects: async () => options.subjects ?? [{ id: "subject", name: "Toán học" }], getTeacherAssignedClasses: async () => options.assignedClasses ?? [{ id: "class", subjects: [{ id: "subject", name: "Toán học" }] }], getTopics: async () => [] },
+      academicDataService: { getMaterialLibrary: async () => options.materials ?? [{ id: 'material', originalName: 'Toán.pdf', mimeType: 'application/pdf' }], getSubjects: async () => options.subjects ?? [{ id: "subject", name: "Toán học" }], getTeacherAssignedClasses: async () => options.assignedClasses ?? [{ id: "class", subjects: [{ id: "subject", name: "Toán học" }] }], getTopics: async () => [] },
       questionBankService: { getFolders: async () => [{ id: 'folder', name: 'Lịch sử' }] },
       aiQuestionSettingsService: { getMine: async () => ({ effectiveLevels: [{ code: 'MEDIUM', label: 'Trung bình', description: 'Vận dụng' }], defaultQuantity: questions.length }) },
       aiQuestionService: {
@@ -62,7 +62,7 @@ async function render(t, options = {}) {
           jobCalls.push({ input, key });
           if (options.createWait) await options.createWait;
           if (options.createFailure) throw new Error('Mất kết nối');
-          return { id: 'job', input, status: options.jobStatus ?? 'READY', quantity: input.quantity,
+          return { id: 'job', input, status: options.jobStatus ?? 'READY', errorCode: options.jobError ?? null, quantity: input.quantity,
             completed: options.jobStatus === 'QUEUED' ? 0 : questions.length,
             questions: options.jobStatus === 'QUEUED' ? [] : questions, createdAt: '2026-11-22T10:00:00Z' };
         },
@@ -95,6 +95,32 @@ async function render(t, options = {}) {
   };
   return { renderer, calls, jobCalls, jobReads, button, openJob, approveAll, leaveGuard, text: () => JSON.stringify(renderer.toJSON()) };
 }
+
+test('Word and PowerPoint sources can start question generation; unsupported files stay hidden', async (t) => {
+  for (const [ext, mimeType] of [
+    ['doc', 'application/msword'],
+    ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['ppt', 'application/vnd.ms-powerpoint'],
+    ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  ]) {
+    await t.test(ext, async (t) => {
+      const page = await render(t, { materials: [
+        { id: ext, originalName: `Bài học.${ext}`, mimeType },
+        { id: 'image', originalName: 'Ảnh.png', mimeType: 'image/png' },
+        { id: 'spreadsheet', originalName: 'Bảng.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      ] });
+      assert.equal(page.jobCalls[0].input.materialId, ext);
+      const source = page.renderer.root.findByProps({ 'aria-label': 'Chọn tài liệu nguồn' });
+      assert.deepEqual(source.props.options.map((item) => item.value), [ext]);
+    });
+  }
+});
+
+test('failed Office jobs explain how to fix the document', async (t) => {
+  const page = await render(t, { jobStatus: 'FAILED', jobError: 'DOCUMENT_UNREADABLE' });
+  assert.match(page.text(), /Không đọc được tài liệu.*bỏ mật khẩu/);
+  assert.doesNotMatch(page.text(), /DOCUMENT_UNREADABLE/);
+});
 
 test('approves only pending questions and disables the batch button when none remain', async (t) => {
   const page = await render(t, { questions: [question('q1'), question('approved', 'APPROVED'), question('rejected', 'REJECTED'), question('q2')] });

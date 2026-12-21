@@ -114,6 +114,13 @@ input {
   background: rgb(var(--brand-600, 34 105 239));
 }
 
+/* Keep selected text visible on both blue questions and light answer bubbles. */
+.document-qa::selection,
+.document-qa ::selection {
+  color: #0f172a;
+  background: #fde68a;
+}
+
 .admin-login-input:-webkit-autofill,
 .admin-login-input:-webkit-autofill:hover,
 .admin-login-input:-webkit-autofill:focus {

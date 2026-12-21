@@ -1,5 +1,9 @@
 # EStude Frontend
 
+AI Question và tạo bộ đề AI nhận tài liệu PDF, Word (`.doc`, `.docx`) và
+PowerPoint (`.ppt`, `.pptx`) từ Thư viện tài liệu, tối đa 10 MiB/file. Backend
+và worker cần runtime LibreOffice mới; xem [nguồn tài liệu AI Question](../estude-backend/docs/g10/README.md#nguồn-word-và-powerpoint-cho-ai-question).
+
 Frontend Next.js cho luồng đăng ký, đăng nhập và trang tổng quan EStude.
 
 Lịch giảng dạy giáo viên tại `/teacher/dashboard` tổng hợp buổi online và ngày

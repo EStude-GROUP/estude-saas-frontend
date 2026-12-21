@@ -11,6 +11,7 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { aiQuestionService, aiQuestionSettingsService, academicDataService } from "@/lib/assessment-api";
 import { attachFigureImages } from "@/lib/ai-question-figures";
+import { aiDocumentFailureMessage, isAiQuestionDocument } from "@/lib/ai-question-materials";
 import { savePrintDraft, saveExamSetDraft, type PrintDraft } from "@/lib/exam-print-draft";
 import { useRouter } from "@/lib/portal-navigation";
 import { getVietnameseSubjectName } from "@/lib/subject-localization";
@@ -132,8 +133,8 @@ export function AiExamSetPage() {
         if (!active) return;
         const assigned = new Set(classes.flatMap((item) => item.subjects.filter((row) => row.isActive !== false).map((row) => row.id)));
         const allowedSubjects = subjectItems.filter((item) => item.isActive !== false && !item.deletedAt && assigned.has(item.id));
-        const pdfs = materialItems.filter((item) => item.status === "READY" && (item.mimeType === "application/pdf" || item.originalName.toLowerCase().endsWith(".pdf")));
-        setMaterials(pdfs);
+        const sources = materialItems.filter((item) => item.status === "READY" && isAiQuestionDocument(item));
+        setMaterials(sources);
         setSubjects(allowedSubjects);
         setSettings(teacherSettings);
         loadedWorkspaceKey.current = workspaceKey;
@@ -413,8 +414,9 @@ export function AiExamSetPage() {
                   <CustomSelect label="Môn học" value={subjectId} options={subjects.map((item) => ({ value: item.id, label: getVietnameseSubjectName(item) }))} placeholder="Chọn môn được phân công" onValueChange={(value) => selectSubject(value)} />
                   <Input label="Tên bộ đề" required value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Ôn tập học kỳ I" />
                 </div>
-                <CustomSelect label="Tài liệu nguồn (PDF)" value={materialId} searchable searchPlaceholder="Tìm tài liệu theo tên..." options={materials.map((item) => ({ value: item.id, label: item.originalName }))} placeholder={materials.length ? "Chọn tài liệu dùng để tạo đề" : "Chưa có tài liệu PDF sẵn sàng"} onValueChange={setMaterialId} />
-                {!materials.length ? <p className="text-sm text-slate-500">Tải tài liệu PDF lên <Link className="font-semibold text-brand-700 underline" href="/teacher/materials">Thư viện tài liệu</Link> để bắt đầu.</p> : null}
+                <CustomSelect label="Tài liệu nguồn (PDF, Word, PowerPoint)" value={materialId} searchable searchPlaceholder="Tìm tài liệu theo tên..." options={materials.map((item) => ({ value: item.id, label: item.originalName }))} placeholder={materials.length ? "Chọn tài liệu dùng để tạo đề" : "Chưa có tài liệu sẵn sàng"} onValueChange={setMaterialId} />
+                <p className="text-xs text-slate-500">Tối đa 10 MiB; tài liệu cần có văn bản và không đặt mật khẩu.</p>
+                {!materials.length ? <p className="text-sm text-slate-500">Tải tài liệu PDF, Word (.doc, .docx) hoặc PowerPoint (.ppt, .pptx) lên <Link className="font-semibold text-brand-700 underline" href="/teacher/materials">Thư viện tài liệu</Link> để bắt đầu.</p> : null}
                 {materialMismatch ? <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Tài liệu này đang được gán cho môn khác. Hãy kiểm tra nội dung trước khi tạo đề {subjectName}.</p> : null}
                 <Textarea label="Nội dung cần ra đề (không bắt buộc)" rows={3} value={focus} maxLength={200} onChange={(event) => setFocus(event.target.value)} placeholder="Ví dụ: Chỉ ra câu hỏi về chương 2, tập trung vào nguyên nhân và kết quả..." />
               </section>
@@ -457,7 +459,7 @@ export function AiExamSetPage() {
                 <ToggleSwitch className="shrink-0" checked={preferFigures} onCheckedChange={setPreferFigures} aria-label="Ưu tiên hình minh họa" />
               </div>
               <Button permission="ai_questions.create" type="submit" className="w-full" disabled={!canStart || working}><Sparkles className="size-4" />Tạo bộ đề</Button>
-              <p className="text-xs leading-5 text-slate-500">{!subject ? "Chọn môn học để bắt đầu." : !material ? "Chọn tài liệu PDF trước khi tạo đề." : "Bạn sẽ xem và duyệt câu hỏi trước khi dùng bộ đề. AI có thể cần vài phút để hoàn tất."}</p>
+              <p className="text-xs leading-5 text-slate-500">{!subject ? "Chọn môn học để bắt đầu." : !material ? "Chọn tài liệu PDF, Word hoặc PowerPoint trước khi tạo đề." : "Bạn sẽ xem và duyệt câu hỏi trước khi dùng bộ đề. AI có thể cần vài phút để hoàn tất."}</p>
             </aside>
           </form>
         ) : null}
@@ -484,7 +486,7 @@ export function AiExamSetPage() {
                           <span className="text-slate-700">
                             {unit.count} câu · {DIFFICULTY_LABELS[unit.difficulty]}
                             <span className="ml-2 text-xs text-slate-500">
-                              {failed ? `Lỗi: ${job?.errorCode ?? progress[unit.key]?.error ?? "không rõ"}` : job?.status === "READY" ? "Hoàn tất" : progress[unit.key]?.error || (job ? `Đã xong ${job.completed}/${job.quantity} câu` : "Chờ đến lượt")}
+                              {failed ? `Lỗi: ${aiDocumentFailureMessage(job?.errorCode) ?? job?.errorCode ?? progress[unit.key]?.error ?? "không rõ"}` : job?.status === "READY" ? "Hoàn tất" : progress[unit.key]?.error || (job ? `Đã xong ${job.completed}/${job.quantity} câu` : "Chờ đến lượt")}
                             </span>
                           </span>
                           {job?.status === "READY" ? <CheckCircle2 className="size-4 text-emerald-600" aria-label="Hoàn tất" /> : failed ? <Button size="sm" variant="outline" disabled={busyIds.has(unit.key)} onClick={() => void retry()}><RefreshCw className="size-4" /> Thử lại</Button> : job ? <LoaderCircle className="size-4 animate-spin text-brand-600" aria-label="Đang tạo" /> : null}

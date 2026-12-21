@@ -35,8 +35,11 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
   // One id per attempt at a question, kept across automatic retries so none is charged twice.
   const requestId = useRef("");
   const lock = useRef(false);
+  const historyRef = useRef<HTMLOListElement>(null);
+  const followLatest = useRef(true);
 
   const load = useCallback(async () => {
+    followLatest.current = true;
     setLoading(true);
     setError("");
     try {
@@ -52,6 +55,11 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    const history = historyRef.current;
+    if (history && followLatest.current) history.scrollTop = history.scrollHeight;
+  }, [messages]);
+
   const exhausted = limits !== null && limits.remaining <= 0;
   const breaks = conversationBreaks(messages);
   const canStartNew = messages.length > 0 && continuesConversation(messages);
@@ -61,6 +69,7 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
     const checked = checkQuestion(question);
     if (!checked.ok) { setError(checked.reason); return; }
     lock.current = true;
+    followLatest.current = true;
     setAsking(true);
     setError("");
     setQueueNotice("");
@@ -91,7 +100,7 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
 
   const length = [...question].length;
   return (
-    <section aria-label="Hỏi đáp về tài liệu" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
+    <section aria-label="Hỏi đáp về tài liệu" className="document-qa select-text rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-black text-slate-950"><MessageCircleQuestion className="size-5 text-brand-600" /> Hỏi đáp về tài liệu</h2>
@@ -101,7 +110,12 @@ export function DocumentQaPanel({ kind, documentId, sleep, initialQuestion = "" 
       </div>
 
       {loading ? <p className="mt-4 text-sm text-slate-500">Đang tải lịch sử hỏi đáp…</p> : null}
-      <ol className="mt-4 space-y-4" aria-live="polite">
+      <ol ref={historyRef} aria-label="Lịch sử hỏi đáp" tabIndex={0} aria-live="polite"
+        onScroll={(event) => {
+          const history = event.currentTarget;
+          followLatest.current = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+        }}
+        className="mt-4 max-h-[min(52dvh,480px)] space-y-4 overflow-y-auto overscroll-contain rounded-lg pr-2 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
         {messages.map((message, index) => <li key={message.id} className="space-y-2">
           {breaks[index] ? <div role="separator" aria-label="Chủ đề mới" className="flex items-center gap-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200" />Chủ đề mới<span className="h-px flex-1 bg-slate-200" /></div> : null}
           <p className="ml-auto max-w-[90%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brand-600 px-4 py-2.5 text-sm text-white sm:max-w-[80%]">{message.question}</p>

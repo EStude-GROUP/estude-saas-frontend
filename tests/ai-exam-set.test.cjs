@@ -56,7 +56,7 @@ async function setup(t,options={}){
  '@/lib/ai-question-figures':{attachFigureImages:async results=>{calls.images.push(results);return options.figureFailures??0;}},
  '@/lib/exam-print-draft':{savePrintDraft:d=>calls.print.push(d),saveExamSetDraft:d=>calls.exam.push(d)},
  '@/lib/assessment-api':{
- academicDataService:{getSubjects:async()=>subjects,getTeacherAssignedClasses:async()=>[{subjects:options.assigned??[subjects[0]]}],getMaterialLibrary:async()=>[{id:'pdf',originalName:'Lịch sử.pdf',status:'READY',mimeType:'application/pdf'}, {id:'pending',originalName:'Đang tải.pdf',status:'PENDING',mimeType:'application/pdf'}]},
+ academicDataService:{getSubjects:async()=>subjects,getTeacherAssignedClasses:async()=>[{subjects:options.assigned??[subjects[0]]}],getMaterialLibrary:async()=>options.materials??[{id:'pdf',originalName:'Lịch sử.pdf',status:'READY',mimeType:'application/pdf'}, {id:'pending',originalName:'Đang tải.pdf',status:'PENDING',mimeType:'application/pdf'}]},
  aiQuestionSettingsService:{getMine:async()=>({maxQuestionsPerGeneration:200,effectiveLevels:[{code:'EASY',label:'Nhận biết'},{code:'MEDIUM',label:'Thông hiểu'},{code:'HARD',label:'Vận dụng'}]})},
  questionBankService:{createFolder:async input=>{calls.folders.push(input);return{id:'folder',name:input.name};}},
  aiQuestionService:{
@@ -81,57 +81,71 @@ async function setup(t,options={}){
  return{get view(){return view;},calls,store,sets,field,button,click,change,tick,start,compact,remount:async()=>{await act(async()=>view.unmount());await mount();},text:()=>text(view.toJSON()),makeJob};
 }
 
+test('paper generation accepts ready Word and PowerPoint documents and excludes pending or unsupported sources',async t=>{
+ const f=await setup(t,{materials:[
+  {id:'doc',originalName:'Bài học.doc',status:'READY',mimeType:'application/msword'},
+  {id:'docx',originalName:'Bài học.docx',status:'READY',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'},
+  {id:'ppt',originalName:'Bài học.ppt',status:'READY',mimeType:'application/vnd.ms-powerpoint'},
+  {id:'pptx',originalName:'Bài học.pptx',status:'READY',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'},
+  {id:'pending',originalName:'Đang tải.docx',status:'PENDING',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'},
+  {id:'image',originalName:'Ảnh.png',status:'READY',mimeType:'image/png'},
+ ]});
+ assert.deepEqual(f.field('Tài liệu nguồn (PDF, Word, PowerPoint)').findAllByType('option').map(o=>o.props.value),['doc','docx','ppt','pptx']);
+ await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pptx');await f.compact();await f.start();
+ assert.equal(f.calls.create[0].input.materialId,'pptx');
+});
+
 test('setup shows only assigned subjects, requires explicit ready PDF, and hides advanced inputs',async t=>{
  const f=await setup(t);
  assert.deepEqual(f.field('Môn học').findAllByType('option').map(o=>o.props.value),['history']);
- assert.equal(f.field('Môn học').props.value,'history');assert.equal(f.field('Tài liệu nguồn (PDF)').props.value,'');
- assert.deepEqual(f.field('Tài liệu nguồn (PDF)').findAllByType('option').map(o=>o.props.value),['pdf']);
+ assert.equal(f.field('Môn học').props.value,'history');assert.equal(f.field('Tài liệu nguồn (PDF, Word, PowerPoint)').props.value,'');
+ assert.deepEqual(f.field('Tài liệu nguồn (PDF, Word, PowerPoint)').findAllByType('option').map(o=>o.props.value),['pdf']);
  assert.equal(f.button('Tạo bộ đề').props.disabled,true);
  assert.equal(f.view.root.findAllByType('input').filter(n=>n.props.type==='number').length,0);
  assert.doesNotMatch(f.text(),/Toán —|Vật lí \/ Hóa học|Cấu trúc đề Toán/);
- await f.change('Tài liệu nguồn (PDF)','pdf');assert.equal(f.button('Tạo bộ đề').props.disabled,false);
+ await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');assert.equal(f.button('Tạo bộ đề').props.disabled,false);
 });
 test('switching subjects updates the suggested title and resets PDF; custom titles survive',async t=>{
  const f=await setup(t,{assigned:subjects});assert.equal(f.field('Môn học').props.value,'');
- await f.change('Môn học','history');await f.change('Tài liệu nguồn (PDF)','pdf');await f.change('Môn học','math');
- assert.equal(f.field('Tên bộ đề').props.value,'Đề luyện tập Toán học');assert.equal(f.field('Tài liệu nguồn (PDF)').props.value,'');
+ await f.change('Môn học','history');await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.change('Môn học','math');
+ assert.equal(f.field('Tên bộ đề').props.value,'Đề luyện tập Toán học');assert.equal(f.field('Tài liệu nguồn (PDF, Word, PowerPoint)').props.value,'');
  await f.change('Tên bộ đề','Đề riêng');await f.change('Môn học','history');assert.equal(f.field('Tên bộ đề').props.value,'Đề riêng');
 });
 
 test('durable paper queues all sections in one request; refresh reopens the same record',async t=>{
- const f=await setup(t,{jobStatus:'QUEUED'});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ const f=await setup(t,{jobStatus:'QUEUED'});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();
  assert.equal(f.calls.create.length,1);assert.equal(f.calls.create[0].input.plan.length,2);await f.tick();assert.deepEqual(f.calls.reads,['set1']);
  await f.remount();assert.match(f.text(),/AI đang tạo câu hỏi/);assert.equal(f.calls.create.length,1);assert.equal(f.store.get('estude:ai-exam-set:v1:teacher:selected'),'set1');
 });
 test('new paper can start while previous one is queued, then previous paper reopens from history',async t=>{
- const f=await setup(t,{jobStatus:'QUEUED'});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
- await f.click(f.button('Tạo bộ đề khác'));await f.click(f.view.root.findByProps({'data-confirm':true}));await f.change('Tên bộ đề','Đề thứ hai');await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();
+ const f=await setup(t,{jobStatus:'QUEUED'});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();
+ await f.click(f.button('Tạo bộ đề khác'));await f.click(f.view.root.findByProps({'data-confirm':true}));await f.change('Tên bộ đề','Đề thứ hai');await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();
  assert.equal(f.sets.size,2);await f.click(f.button('Tiến trình bộ đề'));await f.click(f.button('Mở set1'));assert.equal(f.store.get('estude:ai-exam-set:v1:teacher:selected'),'set1');
 });
 test('create retries preserve idempotency; polling never creates section jobs',async t=>{
- const f=await setup(t,{createError:new ApiError('Hàng đợi đang đầy',429)});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();assert.match(f.text(),/Hàng đợi đang đầy/);await f.start();assert.equal(f.calls.create[0].key,f.calls.create[1].key);await f.tick();assert.equal(f.calls.create.length,2);
+ const f=await setup(t,{createError:new ApiError('Hàng đợi đang đầy',429)});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();assert.match(f.text(),/Hàng đợi đang đầy/);await f.start();assert.equal(f.calls.create[0].key,f.calls.create[1].key);await f.tick();assert.equal(f.calls.create.length,2);
 });
 test('approval retries are atomic; saved paper reopens questions and keeps order, points and print handoff',async t=>{
- const f=await setup(t,{approveFailure:true});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();await f.click(f.button('Duyệt cả bộ'));assert.match(f.text(),/Lưu thất bại/);assert.equal(f.calls.folders.length,0);
+ const f=await setup(t,{approveFailure:true});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();await f.click(f.button('Duyệt cả bộ'));assert.match(f.text(),/Lưu thất bại/);assert.equal(f.calls.folders.length,0);
  await f.click(f.button('Duyệt cả bộ'));assert.equal(f.calls.folders.length,1);assert.match(f.text(),/Đã lưu 2 câu/);await f.click(f.button('Tạo bài kiểm tra'));await f.click(f.button('In đề'));assert.equal(f.calls.exam[0].subjectId,'history');assert.equal(f.calls.exam[0].minutes,50);assert.deepEqual(f.calls.exam[0].items.map(q=>q.points),[0.25,1]);assert.deepEqual(f.calls.print[0],f.calls.exam[0]);
  await f.remount();assert.match(f.text(),/Đã lưu 2 câu/);assert.equal(f.view.root.findAllByType('article').length,2);assert.equal(f.calls.create.length,1);
 });
 test('regeneration blocks approval and double click approves once',async t=>{
- let release;const f=await setup(t,{regenerateWait:new Promise(r=>release=r)});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();await f.click(f.button('Tạo lại'));assert.equal(f.button('Duyệt cả bộ').props.disabled,true);await f.click(f.button('Duyệt cả bộ'));assert.equal(f.calls.approve.length,0);await act(async()=>{release();await flush();});await act(async()=>{const submit=f.button('Duyệt cả bộ').props.onClick;submit();submit();await flush();});assert.equal(f.calls.approve.length,1);
+ let release;const f=await setup(t,{regenerateWait:new Promise(r=>release=r)});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();await f.click(f.button('Tạo lại'));assert.equal(f.button('Duyệt cả bộ').props.disabled,true);await f.click(f.button('Duyệt cả bộ'));assert.equal(f.calls.approve.length,0);await act(async()=>{release();await flush();});await act(async()=>{const submit=f.button('Duyệt cả bộ').props.onClick;submit();submit();await flush();});assert.equal(f.calls.approve.length,1);
 });
 test('unassigned teachers cannot start and malformed storage is ignored',async t=>{
  const f=await setup(t,{store:new Map([['estude:ai-exam-set:v1:teacher','invalid']]),assigned:[]});assert.match(f.text(),/chưa được phân công/);assert.equal(f.button('Tạo bộ đề').props.disabled,true);
 });
 test('invalid question counts cannot enqueue a paper',async t=>{
- const f=await setup(t);await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();const label=f.view.root.findAllByType('input').find(n=>String(n.props['aria-label']).startsWith('Số câu ')).props['aria-label'];for(const count of [0,201]){await f.change(label,count);await f.start();assert.equal(f.calls.create.length,0);}
+ const f=await setup(t);await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();const label=f.view.root.findAllByType('input').find(n=>String(n.props['aria-label']).startsWith('Số câu ')).props['aria-label'];for(const count of [0,201]){await f.change(label,count);await f.start();assert.equal(f.calls.create.length,0);}
 });
 const graph={kind:'GRAPH',functions:[{expr:'x^2',label:'y = x²'}],xMin:-3,xMax:3,yMin:-1,yMax:9,caption:'Đồ thị y = x²'};
 test('figures survive server reload and attach after approval',async t=>{
- const f=await setup(t,{figure:graph,figureFailures:1});await f.change('Tài liệu nguồn (PDF)','pdf');await f.compact();await f.start();assert.equal(f.calls.create[0].input.preferFigures,true);await f.remount();assert.equal(f.view.root.findAllByType('figure').length,2);await f.click(f.button('Duyệt cả bộ'));assert.deepEqual(f.calls.images[0][0].generatedQuestion.figure,graph);assert.match(f.text(),/1 câu có hình chưa gắn được ảnh/);assert.match(f.text(),/Đã lưu 2 câu/);
+ const f=await setup(t,{figure:graph,figureFailures:1});await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.compact();await f.start();assert.equal(f.calls.create[0].input.preferFigures,true);await f.remount();assert.equal(f.view.root.findAllByType('figure').length,2);await f.click(f.button('Duyệt cả bộ'));assert.deepEqual(f.calls.images[0][0].generatedQuestion.figure,graph);assert.match(f.text(),/1 câu có hình chưa gắn được ảnh/);assert.match(f.text(),/Đã lưu 2 câu/);
 });
 test('school template applies section counts and total points, persists duration and hands its layout to printing',async t=>{
- const f=await setup(t);await f.change('Tài liệu nguồn (PDF)','pdf');await f.change('Tên bộ đề','Đề riêng');await f.click(f.button('Chọn mẫu bộ đề'));await f.click(f.view.root.findByProps({'data-template':true}));
- assert.equal(f.field('Môn học').props.value,'history');assert.equal(f.field('Tên bộ đề').props.value,'Đề riêng');assert.equal(f.field('Tài liệu nguồn (PDF)').props.value,'pdf');assert.match(f.text(),/Kiểm tra 45 phút/);assert.match(f.text(),/45 phút/);
+ const f=await setup(t);await f.change('Tài liệu nguồn (PDF, Word, PowerPoint)','pdf');await f.change('Tên bộ đề','Đề riêng');await f.click(f.button('Chọn mẫu bộ đề'));await f.click(f.view.root.findByProps({'data-template':true}));
+ assert.equal(f.field('Môn học').props.value,'history');assert.equal(f.field('Tên bộ đề').props.value,'Đề riêng');assert.equal(f.field('Tài liệu nguồn (PDF, Word, PowerPoint)').props.value,'pdf');assert.match(f.text(),/Kiểm tra 45 phút/);assert.match(f.text(),/45 phút/);
  await f.remount();assert.match(f.text(),/Kiểm tra 45 phút/);await f.start();const input=f.calls.create[0].input;
  assert.equal(input.minutes,45);assert.deepEqual(input.sections.map(s=>[s.type,s.count,s.pointsEach]),[['SINGLE_CHOICE',20,0.25],['ESSAY',2,2.5]]);assert.equal(input.template.revision,3);
  await f.click(f.button('Duyệt cả bộ'));await f.click(f.button('In đề'));assert.equal(f.calls.print[0].templateConfig.title,'KIỂM TRA 45 PHÚT');assert.equal(f.calls.print[0].minutes,45);
