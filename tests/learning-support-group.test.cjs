@@ -221,7 +221,7 @@ test("groups at-risk students by topic and creates one cohort draft for the sele
   });
   const approve = page.renderer.root
     .findAllByType("button")
-    .find((item) => visibleText(item).includes("Duyệt và giao cho"));
+    .find((item) => visibleText(item).includes("Lưu bản nháp cho"));
   assert.equal(approve.props.disabled, false);
   await act(async () => {
     await approve.props.onClick();
@@ -255,10 +255,11 @@ test("groups at-risk students by topic and creates one cohort draft for the sele
         ],
       },
     },
-    { cohortId: "cohort" },
   ]);
+  assert.match(page.text(), /2 bản nháp · 0 đã công bố/);
+  await act(async () => { await page.renderer.root.findAllByType("button").find(item => visibleText(item) === "Công bố 2 bản nháp").props.onClick(); });
   assert.match(page.text(), /Lộ trình đã tạo · 1 đợt/);
-  assert.match(page.text(), /0 bản nháp · 2 đã giao/);
+  assert.match(page.text(), /0 bản nháp · 2 đã công bố/);
   assert.match(page.text(), /Tạo lúc \d{2}:\d{2} · \d{2}\/\d{2}\/\d{4}/);
 });
 
@@ -305,7 +306,7 @@ test("offers the subject material when questions have no topic", async (t) => {
   assert.equal(page.suggestionCalls.length, 0);
   const approve = page.renderer.root
     .findAllByType("button")
-    .find((item) => visibleText(item).includes("Duyệt và giao cho"));
+    .find((item) => visibleText(item).includes("Lưu bản nháp cho"));
   assert.equal(approve.props.disabled, false);
   await act(async () => approve.props.onClick());
   assert.equal(page.calls[0].input.objectiveId, "material-objective");
@@ -328,22 +329,24 @@ test('failed delivery keeps one set of drafts and retries the saved cohort witho
       : { cohortId, published: ['plan-s1', 'plan-s2'], failed: [] },
   });
   await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Tạo đề xuất lộ trình').props.onClick(); });
-  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item).includes('Duyệt và giao cho')).props.onClick(); });
-  assert.match(page.text(), /Đã giao 0 lộ trình/);
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item).includes('Lưu bản nháp cho')).props.onClick(); });
+  assert.equal(page.calls.filter(item => item.cohortId).length, 0);
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Công bố 2 bản nháp').props.onClick(); });
+  assert.match(page.text(), /Đã công bố 0 kế hoạch/);
   assert.equal(page.renderer.root.findAllByProps({ role: 'status' }).find(item => visibleText(item).includes('Đã lưu')).props.className.includes('bg-amber-50'), true);
-  assert.equal(page.renderer.root.findAllByType('button').some(item => visibleText(item).includes('Duyệt và giao cho')), false);
-  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Giao 2 bản nháp').props.onClick(); });
+  assert.equal(page.renderer.root.findAllByType('button').some(item => visibleText(item).includes('Lưu bản nháp cho')), false);
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Công bố 2 bản nháp').props.onClick(); });
   assert.equal(page.calls.filter(item => item.input).length, 1);
   assert.deepEqual(page.calls.filter(item => item.cohortId), [{ cohortId: 'cohort' }, { cohortId: 'cohort' }]);
-  assert.match(page.text(), /Đã giao 2 lộ trình/);
-  assert.match(page.text(), /0 bản nháp · 2 đã giao/);
+  assert.match(page.text(), /Đã công bố 2 kế hoạch/);
+  assert.match(page.text(), /0 bản nháp · 2 đã công bố/);
 });
 
 test('drafts saved before a reload can be delivered without creating another cohort', async (t) => {
   const page = await render(t, true, undefined, true, {
     plans: ['s1', 's2'].map(studentId => ({ id: `plan-${studentId}`, cohortId: 'old-cohort', studentId, status: 'DRAFT', title: 'Lộ trình đã lưu', createdAt: '2026-12-15T12:00:00Z' })),
   });
-  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Giao 2 bản nháp').props.onClick(); });
+  await act(async () => { await page.renderer.root.findAllByType('button').find(item => visibleText(item) === 'Công bố 2 bản nháp').props.onClick(); });
   assert.deepEqual(page.calls, [{ cohortId: 'old-cohort' }]);
-  assert.match(page.text(), /0 bản nháp · 2 đã giao/);
+  assert.match(page.text(), /0 bản nháp · 2 đã công bố/);
 });

@@ -1498,6 +1498,13 @@ export const learningPlanService = {
       successCriteria?: string;
       targetAccuracyPercent?: number;
       dueAt?: string;
+      tasks?: Array<{
+        id: string;
+        expectedVersion: number;
+        title: string;
+        description: string;
+        dueAt?: string;
+      }>;
     },
   ): Promise<LearningPlan> {
     return authenticatedRequest(`/learning-plans/teacher/${planId}`, {

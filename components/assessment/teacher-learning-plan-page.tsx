@@ -4,7 +4,7 @@ import { learningSupportScopeHref } from "@/lib/learning-support-navigation";
 
 import Link from "@/components/ui/portal-link";
 import { useParams } from "@/lib/portal-navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -21,6 +21,7 @@ import {
   LoadingPanel,
 } from "@/components/assessment/assessment-shell";
 import { TeacherImprovementPanel } from "@/components/assessment/learning-improvement-panel";
+import { LearningPlanDraftEditor } from "@/components/assessment/learning-plan-draft-editor";
 import { useActionNotification } from "@/components/ui/action-notification";
 import { Button } from "@/components/ui/button";
 import { learningPlanService } from "@/lib/assessment-api";
@@ -33,7 +34,7 @@ import type {
 
 const statusText: Record<LearningPlan["status"], string> = {
   DRAFT: "Bản nháp",
-  ASSIGNED: "Đã giao",
+  ASSIGNED: "Đã công bố",
   IN_PROGRESS: "Đang học",
   WAITING_REASSESSMENT: "Chờ đánh giá lại",
   COMPLETED: "Đã đạt ngưỡng luyện tập",
@@ -248,6 +249,9 @@ export function TeacherLearningPlanPage() {
   const [plan, setPlan] = useState<LearningPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const publishing = useRef(false);
+  const [draftDirty, setDraftDirty] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [practicePreview, setPracticePreview] =
@@ -318,7 +322,8 @@ export function TeacherLearningPlanPage() {
   }, [plan?.id, practiceSetId]);
 
   async function publishPlan() {
-    if (!plan || plan.status !== "DRAFT") return;
+    if (!plan || plan.status !== "DRAFT" || publishing.current || savingDraft || draftDirty) return;
+    publishing.current = true;
     setBusy(true);
     setError("");
     setNotice("");
@@ -328,21 +333,34 @@ export function TeacherLearningPlanPage() {
         plan.version,
       );
       setPlan(published);
-      setNotice("Đã duyệt và giao lộ trình cho học sinh.");
-      notify("Đã duyệt và giao lộ trình cho học sinh.", {
+      setNotice("Đã công bố kế hoạch học tập cá nhân cho học sinh.");
+      notify("Đã công bố kế hoạch học tập cá nhân cho học sinh.", {
         key: `learning-plan-published-${plan.id}`,
       });
     } catch (cause) {
+      // A lost response does not tell us whether the transaction committed.
+      // Reconcile using the server state before inviting a retry.
+      try {
+        const current = await learningPlanService.getTeacher(plan.id);
+        setPlan(current);
+        if (current.approvedAt && current.status !== "DRAFT" && current.status !== "CANCELLED") {
+          setNotice("Kế hoạch đã được công bố. Thông tin công bố trước đó được giữ nguyên.");
+          return;
+        }
+      } catch {
+        // Preserve the saved draft and its version for a safe publish retry.
+      }
       const message =
         cause instanceof Error
-          ? cause.message
-          : "Không thể duyệt và giao lộ trình";
+          ? `Chưa xác nhận được việc công bố thành công. ${cause.message}`
+          : "Chưa xác nhận được việc công bố thành công. Hãy thử công bố lại.";
       setError(message);
       notify(message, {
         key: `learning-plan-publish-error-${plan.id}`,
         variant: "error",
       });
     } finally {
+      publishing.current = false;
       setBusy(false);
     }
   }
@@ -399,6 +417,8 @@ export function TeacherLearningPlanPage() {
                   <h1 className="mt-1 text-xl font-black text-slate-900 sm:text-2xl">
                     {plan.title}
                   </h1>
+                  <p className="mt-2 text-sm font-semibold text-slate-700">Học sinh: {plan.studentName ?? plan.studentId}</p>
+                  {plan.approvedAt ? <p className="mt-1 text-sm text-slate-500">Đã công bố lúc {formatDate(plan.approvedAt)} · Giáo viên: {plan.teacherName ?? plan.teacherId}</p> : null}
                   {plan.summary ? (
                     <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
                       {plan.summary}
@@ -413,6 +433,21 @@ export function TeacherLearningPlanPage() {
                 </span>
               </div>
             </header>
+
+            {plan.status === "DRAFT" ? (
+              <LearningPlanDraftEditor
+                key={`${plan.id}:${plan.version}`}
+                plan={plan}
+                disabled={busy}
+                onDirtyChange={setDraftDirty}
+                onSavingChange={setSavingDraft}
+                onSaved={(saved) => {
+                  setPlan(saved);
+                  setError("");
+                  setNotice("Đã lưu các điều chỉnh vào bản nháp. Hãy rà soát nội dung phía dưới trước khi công bố.");
+                }}
+              />
+            ) : null}
 
             {plan.objective?.granularity === "MATERIAL" && !plan.tasks.some((task) => task.kind === "PRACTICE") ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -571,16 +606,17 @@ export function TeacherLearningPlanPage() {
                     </h2>
                     <p className="mt-2 text-sm leading-6 text-amber-800">
                       Học sinh chưa nhìn thấy lộ trình này. Kiểm tra các bước học
-                      và điều kiện hoàn thành trước khi giao.
+                      và điều kiện hoàn thành trước khi công bố.
                     </p>
                     <Button
                       className="mt-4"
-                      disabled={busy}
+                      disabled={busy || savingDraft || draftDirty}
                       onClick={() => void publishPlan()}
                     >
                       <Send className="size-4" />
-                      {busy ? "Đang giao..." : "Duyệt và giao cho học sinh"}
+                      {busy ? "Đang công bố..." : "Công bố kế hoạch cho học sinh"}
                     </Button>
+                    {draftDirty ? <p className="mt-2 text-sm font-semibold text-amber-900">Cần lưu các điều chỉnh hợp lệ trước khi công bố.</p> : null}
                   </section>
                 ) : null}
 

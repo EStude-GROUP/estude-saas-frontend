@@ -293,7 +293,7 @@ export function LearningSupportGroupPanel({
     }
   }
 
-  async function approveAndPublish() {
+  async function saveDrafts() {
     if (!canSave) return;
     setBusy(true);
     setError("");
@@ -348,44 +348,11 @@ export function LearningSupportGroupPanel({
             !optimisticPlans.some((createdPlan) => createdPlan.id === plan.id),
         ),
       ]);
-      const published = await learningPlanService.publishCohort(
-        drafts.cohortId,
-      );
-      setDelivery(published);
-      const publishedIds = new Set(published.published);
-      const optimisticPublished = optimisticPlans.map((plan) => ({
-        ...plan,
-        status: publishedIds.has(plan.id) ? ("ASSIGNED" as const) : plan.status,
-      }));
-      setPlans((current) =>
-        current.map((plan) =>
-          publishedIds.has(plan.id)
-            ? { ...plan, status: "ASSIGNED" as const }
-            : plan,
-        ),
-      );
-      try {
-        const refreshed = await learningPlanService.listForScope(
-          report.classId,
-          report.subjectId,
-          report.courseOfferingId,
-        );
-        setPlans([
-          ...refreshed,
-          ...optimisticPublished.filter(
-            (plan) => !refreshed.some((item) => item.id === plan.id),
-          ),
-        ]);
-      } catch {
-        setPlansError(
-          "Lộ trình đã được xử lý nhưng chưa tải lại được danh sách mới.",
-        );
-      }
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Không thể duyệt và giao lộ trình cho nhóm",
+          : "Chưa lưu được bản nháp kế hoạch cho nhóm",
       );
     } finally {
       setBusy(false);
@@ -576,14 +543,14 @@ export function LearningSupportGroupPanel({
                     : "Hệ thống sẽ đối chiếu câu sai với tài liệu, gom theo trang khi tài liệu không có chương, trích nguồn và tạo bài luyện riêng cho từng học sinh."}
                 </p>
               ) : null}
-              {proposalReady ? (
+              {proposalReady && !created ? (
                 <>
                   <p
                     role="status"
                     className="mt-4 rounded-lg border border-blue-200 bg-white p-3 text-sm text-blue-800"
                   >
                     Đây là bản đề xuất xem trước, chưa phải lộ trình đã tạo.
-                    Giáo viên có thể chỉnh sửa rồi duyệt để giao cho nhóm.
+                    Giáo viên có thể chỉnh sửa rồi lưu bản nháp để rà soát trước khi công bố.
                   </p>
                   {chosenObjective?.granularity === "MATERIAL" ? (
                     <div className="mt-3 space-y-3">
@@ -673,11 +640,11 @@ export function LearningSupportGroupPanel({
                 <Button
                   className="mt-4"
                   disabled={!canSave}
-                  onClick={() => void approveAndPublish()}
+                  onClick={() => void saveDrafts()}
                 >
                   {busy
-                    ? "Đang tạo và giao..."
-                    : `Duyệt và giao cho ${selectedIds.length} học sinh`}
+                    ? "Đang lưu bản nháp..."
+                    : `Lưu bản nháp cho ${selectedIds.length} học sinh`}
                 </Button>
               ) : null}
               {created ? (
@@ -686,7 +653,7 @@ export function LearningSupportGroupPanel({
                   className={`mt-4 rounded-lg border p-3 text-sm ${delivery?.failed.length ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
                 >
                   <p className="font-bold">
-                    Đã lưu {created.plans.length} lộ trình cho nhóm.
+                    Đã lưu {created.plans.length} bản nháp. Mở kế hoạch từng học sinh để rà soát và công bố.
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {created.plans.map((plan) => (
@@ -705,7 +672,7 @@ export function LearningSupportGroupPanel({
                   {delivery ? (
                     <div className="mt-3 rounded-lg bg-white p-3">
                       <p className="font-bold">
-                        Đã giao {delivery.published.length} lộ trình;{" "}
+                        Đã công bố {delivery.published.length} kế hoạch;{" "}
                         {delivery.failed.length} cần xử lý thêm.
                       </p>
                       {delivery.failed.map((item) => (
@@ -761,7 +728,7 @@ export function LearningSupportGroupPanel({
         {!cohorts.length && proposalReady ? (
           <p className="text-xs text-slate-500">
             Bản đề xuất phía trên chỉ là bản xem trước. Lộ trình sẽ xuất hiện
-            ở đây sau khi giáo viên bấm “Duyệt và giao”.
+            ở đây sau khi giáo viên bấm “Lưu bản nháp”.
           </p>
         ) : null}
         {plans.length === 200 ? (
@@ -808,14 +775,14 @@ export function LearningSupportGroupPanel({
                           </span>
                         </div>
                         <p className="mt-2 text-xs text-slate-500">
-                          {draftCount} bản nháp · {assignedCount} đã giao
+                          {draftCount} bản nháp · {assignedCount} đã công bố
                         </p>
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {draftCount ? (
                         <Button size="sm" disabled={busy} onClick={() => void publishSavedCohort(cohortId)}>
-                          {busy ? "Đang giao..." : `Giao ${draftCount} bản nháp`}
+                          {busy ? "Đang giao..." : `Công bố ${draftCount} bản nháp`}
                         </Button>
                       ) : null}
                       <Link

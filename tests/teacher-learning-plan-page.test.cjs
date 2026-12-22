@@ -25,6 +25,8 @@ const draftPlan = {
   examId: "exam",
   studentId: "student",
   teacherId: "teacher",
+  studentName: "Học sinh kiểm thử",
+  teacherName: "Giáo viên kiểm thử",
   classId: "class",
   subjectId: "subject",
   objectiveId: "objective",
@@ -32,7 +34,7 @@ const draftPlan = {
   summary: "Củng cố kiến thức nền tảng.",
   successCriteria: "Đọc tài liệu và đạt ít nhất 70% ở bài luyện.",
   targetAccuracyPercent: 70,
-  dueAt: "2026-09-30T16:37:00.000Z",
+  dueAt: "2036-09-30T16:37:00.000Z",
   status: "DRAFT",
   version: 2,
   baselineEvidenceId: null,
@@ -109,9 +111,11 @@ const practicePreview = {
 
 async function renderPage(
   t,
-  { plan = draftPlan, preview = practicePreview } = {},
+  { plan = draftPlan, preview = practicePreview, save, publish, getTeacher } = {},
 ) {
   const publishCalls = [];
+  const updateCalls = [];
+  let current = structuredClone(plan);
   const previewCalls = [];
   const filename = path.resolve(
     "components/assessment/teacher-learning-plan-page.tsx",
@@ -121,6 +125,17 @@ async function renderPage(
   loaded.paths = Module._nodeModulePaths(path.dirname(filename));
   const originalRequire = loaded.require.bind(loaded);
   loaded.require = (id) => {
+    if (id === "@/components/assessment/learning-plan-draft-editor") {
+      const filename = path.resolve("components/assessment/learning-plan-draft-editor.tsx");
+      const child = new Module(filename, loaded);
+      child.filename = filename;
+      child.paths = loaded.paths;
+      child.require = loaded.require;
+      child._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+      }).outputText, filename);
+      return child.exports;
+    }
     if (id === "next/link")
       return { default: (props) => React.createElement("a", props) };
     if (id === "next/navigation") return { useParams: () => ({ id: "plan" }) };
@@ -156,22 +171,32 @@ async function renderPage(
     if (id === "@/lib/assessment-api")
       return {
         learningPlanService: {
-          getTeacher: async () => plan,
+          getTeacher: async () => getTeacher ? getTeacher(current) : current,
+          updatePlan: async (planId, input) => {
+            updateCalls.push({ planId, input });
+            if (save) await save(input);
+            current = { ...current, ...input, version: current.version + 1,
+              tasks: current.tasks.map(task => ({ ...task, ...input.tasks.find(edit => edit.id === task.id), version: task.version + 1 })) };
+            return current;
+          },
           getTeacherPracticePreview: async (planId) => {
             previewCalls.push(planId);
             return preview;
           },
           publish: async (planId, version) => {
             publishCalls.push({ planId, version });
-            return {
-              ...plan,
+            if (publish) return publish(current);
+            current = {
+              ...current,
               status: "ASSIGNED",
+              approvedAt: "2036-01-01T00:00:00Z",
               version: version + 1,
-              tasks: plan.tasks.map((task) => ({
+              tasks: current.tasks.map((task) => ({
                 ...task,
                 status: "ASSIGNED",
               })),
             };
+            return current;
           },
         },
       };
@@ -198,7 +223,7 @@ async function renderPage(
   t.after(async () => {
     await act(async () => renderer.unmount());
   });
-  return { renderer, publishCalls, previewCalls };
+  return { renderer, publishCalls, previewCalls, updateCalls };
 }
 
 test("teacher sees draft tasks and can approve the plan", async (t) => {
@@ -213,7 +238,7 @@ test("teacher sees draft tasks and can approve the plan", async (t) => {
 
   const approve = renderer.root
     .findAllByType("button")
-    .find((button) => visibleText(button).includes("Duyệt và giao"));
+    .find((button) => visibleText(button).includes("Công bố kế hoạch"));
   assert.ok(approve);
 
   await act(async () => {
@@ -222,7 +247,7 @@ test("teacher sees draft tasks and can approve the plan", async (t) => {
   });
 
   assert.deepEqual(publishCalls, [{ planId: "plan", version: 2 }]);
-  assert.match(visibleText(renderer.toJSON()), /Đã duyệt và giao lộ trình/);
+  assert.match(visibleText(renderer.toJSON()), /Đã công bố kế hoạch học tập cá nhân/);
   assert.match(visibleText(renderer.toJSON()), /Học sinh đang thực hiện/);
 });
 
@@ -242,4 +267,104 @@ test("teacher can review practice questions, correct answers, and explanations",
   assert.match(text, /Thủ đô của Việt Nam là thành phố nào/);
   assert.match(text, /Hà Nội/);
   assert.match(text, /Hà Nội là thủ đô của Việt Nam/);
+});
+
+const button = (renderer, text) => renderer.root.findAllByType("button").find(node => visibleText(node).includes(text));
+const change = async (renderer, label, value) => {
+  await act(async () => renderer.root.findByProps({ label }).props.onChange({ target: { value } }));
+};
+const saveDraft = async (renderer) => {
+  await act(async () => {
+    renderer.root.findByType("form").props.onSubmit({ preventDefault() {} });
+    await new Promise(setImmediate);
+  });
+};
+
+test("UC03 saves plan and tasks before allowing a separate publish with the saved version", async (t) => {
+  const { renderer, updateCalls, publishCalls } = await renderPage(t);
+  assert.match(visibleText(renderer.toJSON()), /Học sinh kiểm thử/);
+  await change(renderer, "Tên kế hoạch", "Kế hoạch đã điều chỉnh");
+  await change(renderer, "Tên nhiệm vụ 1", "Đọc lại phần mục tiêu");
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, true);
+  assert.equal(publishCalls.length, 0);
+  await saveDraft(renderer);
+  assert.equal(updateCalls.length, 1);
+  assert.equal(updateCalls[0].input.expectedVersion, 2);
+  assert.equal(updateCalls[0].input.tasks[0].title, "Đọc lại phần mục tiêu");
+  assert.equal(updateCalls[0].input.tasks[0].expectedVersion, 1);
+  assert.equal(publishCalls.length, 0);
+  assert.match(visibleText(renderer.toJSON()), /Đã lưu các điều chỉnh vào bản nháp/);
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, false);
+  await act(async () => { await button(renderer, "Công bố kế hoạch").props.onClick(); });
+  assert.deepEqual(publishCalls, [{ planId: "plan", version: 3 }]);
+  assert.match(visibleText(renderer.toJSON()), /Đã công bố lúc/);
+  assert.match(visibleText(renderer.toJSON()), /Giáo viên kiểm thử/);
+  assert.equal(renderer.root.findAllByType("form").length, 0);
+});
+
+test("UC03 incomplete fields show corrections and never save or publish", async (t) => {
+  const { renderer, updateCalls, publishCalls } = await renderPage(t);
+  await change(renderer, "Tên kế hoạch", " ");
+  await change(renderer, "Tiêu chí hoàn thành", " ");
+  await change(renderer, "Tên nhiệm vụ 1", " ");
+  await saveDraft(renderer);
+  assert.match(visibleText(renderer.toJSON()), /Bổ sung tên kế hoạch/);
+  assert.match(visibleText(renderer.toJSON()), /Bổ sung tiêu chí hoàn thành/);
+  assert.match(visibleText(renderer.toJSON()), /Bổ sung tên nhiệm vụ 1/);
+  assert.equal(updateCalls.length, 0);
+  assert.equal(publishCalls.length, 0);
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, true);
+});
+
+test("UC03 failed save preserves input and allows retry without publishing", async (t) => {
+  let tries = 0;
+  const { renderer, updateCalls, publishCalls } = await renderPage(t, {
+    save: async () => { if (++tries === 1) throw new Error("Chưa lưu được các điều chỉnh"); },
+  });
+  await change(renderer, "Tên kế hoạch", "Nội dung cần giữ lại");
+  await saveDraft(renderer);
+  assert.match(visibleText(renderer.toJSON()), /Chưa lưu được các điều chỉnh/);
+  assert.equal(renderer.root.findByProps({ label: "Tên kế hoạch" }).props.value, "Nội dung cần giữ lại");
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, true);
+  await saveDraft(renderer);
+  assert.equal(updateCalls.length, 2);
+  assert.equal(publishCalls.length, 0);
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, false);
+});
+
+test("UC03 can leave and reopen a saved draft without publishing", async (t) => {
+  const reopened = { ...draftPlan, title: "Bản nháp đã lưu trước đó", version: 5 };
+  const { renderer, publishCalls } = await renderPage(t, { plan: reopened });
+  assert.equal(renderer.root.findByProps({ label: "Tên kế hoạch" }).props.value, reopened.title);
+  assert.match(visibleText(renderer.toJSON()), /Bản nháp đã lưu. Bạn có thể quay lại danh sách/);
+  assert.equal(publishCalls.length, 0);
+});
+
+test("UC03 reconciles a lost publish response with the server publication", async (t) => {
+  let published = false;
+  const { renderer, publishCalls } = await renderPage(t, {
+    publish: async () => { published = true; throw new Error("Mất kết nối"); },
+    getTeacher: async (plan) => published ? { ...plan, status: "ASSIGNED", approvedAt: "2036-01-01T00:00:00Z", version: 3 } : plan,
+  });
+  await act(async () => { await button(renderer, "Công bố kế hoạch").props.onClick(); });
+  assert.equal(publishCalls.length, 1);
+  assert.match(visibleText(renderer.toJSON()), /Kế hoạch đã được công bố/);
+  assert.equal(button(renderer, "Công bố kế hoạch"), undefined);
+});
+
+test("UC03 publication rejection keeps the saved draft and can be retried", async (t) => {
+  let tries = 0;
+  const { renderer, publishCalls } = await renderPage(t, {
+    publish: async (plan) => {
+      if (++tries === 1) throw new Error("Không còn quyền công bố");
+      return { ...plan, status: "ASSIGNED", approvedAt: "2036-01-01T00:00:00Z", version: 3 };
+    },
+  });
+  await act(async () => { await button(renderer, "Công bố kế hoạch").props.onClick(); });
+  assert.match(visibleText(renderer.toJSON()), /Không còn quyền công bố/);
+  assert.equal(button(renderer, "Công bố kế hoạch").props.disabled, false);
+  assert.equal(renderer.root.findByProps({ label: "Tên kế hoạch" }).props.value, draftPlan.title);
+  await act(async () => { await button(renderer, "Công bố kế hoạch").props.onClick(); });
+  assert.equal(publishCalls.length, 2);
+  assert.match(visibleText(renderer.toJSON()), /Đã công bố kế hoạch học tập cá nhân/);
 });

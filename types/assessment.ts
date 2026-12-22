@@ -1642,6 +1642,8 @@ export interface LearningPlan {
   examId: string;
   studentId: string;
   teacherId: string;
+  studentName?: string;
+  teacherName?: string;
   classId: string;
   subjectId: string;
   objectiveId: string;

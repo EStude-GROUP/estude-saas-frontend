@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/form-control";
 
 const planStatus: Record<LearningPlan["status"], { label: string; tone: string }> = {
   DRAFT: { label: "Bản nháp", tone: "bg-slate-100 text-slate-700" },
-  ASSIGNED: { label: "Đã giao", tone: "bg-blue-50 text-brand-700" },
+  ASSIGNED: { label: "Đã công bố", tone: "bg-blue-50 text-brand-700" },
   IN_PROGRESS: { label: "Đang học", tone: "bg-amber-50 text-amber-700" },
   WAITING_REASSESSMENT: { label: "Chờ đánh giá lại", tone: "bg-violet-50 text-violet-700" },
   ACHIEVED: { label: "Đạt mục tiêu", tone: "bg-emerald-50 text-emerald-700" },
